@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0] - 2026-07-26
+
+**1.0 里程碑:ccs 对齐完成。**
+
+- **`pis env <name> [--out .env]`**:导出 ANTHROPIC_BASE_URL / AUTH_TOKEN / API_KEY / MODEL;`--out` 时与既有 .env 合并(替换同名键、保留无关行、写前备份、原子写、stdout 脱敏),无 `--out` 时输出到 stdout 便于重定向
+- ccs 对齐终态:add(位置参数)/ls 版式/switch/sw/delete/del/rename/mv/modify/激活保护/星号掩码/✅ 反馈 ✓;测活(ping)✓;env 导出 ✓;交互 TUI 与单文件 exe 为 pis 增强项。ccs 的 template/update/uninstall 不做——由 npm / build:exe 天然覆盖(README 有映射说明)
+- 测试 44 个全绿(单元 + CLI 子进程 + 真实 pi E2E)
+
 ## [0.5.0] - 2026-07-26
 
 - **`pis ping [name]`**:反代连通性测试(仿 cc-switch 测活),并发 HEAD、显示 HTTP 状态与延迟,任一不可达退出码 1;交互菜单同步新增"⚡ 测试全部反代连通性";`doctor --net` 复用同一实现

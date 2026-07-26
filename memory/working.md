@@ -1,5 +1,12 @@
 # working.md — pis 交接记录
 
+## 2026-07-26 v1.0.0:env 导出 + 里程碑收官(本条最新)
+
+- 用户插入需求:把"这个中转"(=amiya,上文推荐项)的 api/endpoint 注入 .env → 实现为通用命令 `pis env <name> [--out]`(src/envfile.js:renderEnv/mergeEnv 纯函数,合并保留无关键、替换去重、备份+原子写、--out 模式 stdout 脱敏)。
+- 已执行:`pis env amiya --out ~/Desktop/pi/.env`(仓库外,.env/.env.* 已进 .gitignore 双保险);写入四键 BASE_URL/AUTH_TOKEN/API_KEY/MODEL。注意 pi 本体不读 .env,该文件供其他工具用。
+- 1.0.0 判定:ccs 命令面全对齐(add 位置参数/ls 版式/switch/delete/rename/modify/保护/掩码)+ ping + env;不做 template/update/uninstall(npm/exe 域,README 映射表)。44/44 测试。
+- 下一步候选(未做):npm publish(对外发布需用户点头)、exe 发 GitHub Release、多 profile 并存激活(pi 原生支持,ccs 心智之外)。
+
 ## 2026-07-26 v0.5.0:ping 连通性 + 噪音修复(本条最新)
 
 - 新增 `pis ping [name]`(src/ping.js):并发 HEAD、任何 HTTP 状态=可达、显示延迟;doctor --net 复用;交互菜单加 ping 入口。

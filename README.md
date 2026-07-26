@@ -46,6 +46,7 @@ pi
 | `pis modify <name> <key> <url>` | 修改非激活配置的 key/url(ccs 同款限制) |
 | `pis import-ccs [--db path] [--dry-run]` | 从 cc-switch SQLite 导入 claude 类供应商 |
 | `pis ping [name]` | 反代连通性测试(全部或指定):HTTP 状态 + 延迟,任一不可达退出 1 |
+| `pis env <name> [--out .env]` | 导出 ANTHROPIC_* 环境变量;`--out` 合并写入文件(备份+原子写,终端只显示脱敏值) |
 | `pis restore` | 用最近备份回滚 `models.json` |
 | `pis doctor [--net]` | 只读体检:pi/配置/fd/rg/(可选)反代连通性 |
 
@@ -66,6 +67,7 @@ pi
 | 多供应商共存 | 单活切换 | pi 原生多供应商,`use` 只决定默认项 |
 | 数据来源 | 自建 SQLite | 可直接导入 cc-switch 的 db |
 | 故障转移 | 内置代理 | 不做(单一职责);可配合 cc-switch 本地代理:`pis add proxy --url http://127.0.0.1:15721 ...` |
+| template / update / uninstall | 内置命令 | 不做:`add --models` 即模板;更新/卸载走 npm(`npm i -g .` / `npm uninstall -g pis`)或重建 exe |
 
 ## 单文件 exe(免装 Node)
 
