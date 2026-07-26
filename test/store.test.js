@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pisStorePath, piModelsPath } from '../src/paths.js';
-import { loadStore, saveStore, addProfile, removeProfile, slugify } from '../src/store.js';
+import { loadStore, saveStore, addProfile, removeProfile, renameProfile, slugify } from '../src/store.js';
 
 const envFor = (d) => ({ PIS_HOME: join(d, '.pis'), PI_CODING_AGENT_DIR: join(d, 'agent') });
 const dir = () => mkdtempSync(join(tmpdir(), 'pis-store-'));
@@ -41,6 +41,20 @@ test('addProfile: 校验与覆盖', () => {
   addProfile(store, { name: 'a', baseUrl: 'https://y', apiKey: 'k'.repeat(12), models: ['m'], api: 'openai' }, { force: true });
   assert.equal(store.profiles.a.api, 'openai-completions');
   assert.equal(store.profiles.a.baseUrl, 'https://y');
+});
+
+test('renameProfile: 改名保留内容,重名/不存在报错', () => {
+  const store = { version: 1, profiles: {}, active: null, managedProviders: [] };
+  addProfile(store, { name: 'a', baseUrl: 'https://x', apiKey: 'k'.repeat(12), models: ['m'] });
+  addProfile(store, { name: 'b', baseUrl: 'https://y', apiKey: 'k'.repeat(12), models: ['m'] });
+  const created = store.profiles.a.createdAt;
+  renameProfile(store, 'a', 'A New');
+  assert.equal(store.profiles.a, undefined);
+  assert.equal(store.profiles['a-new'].baseUrl, 'https://x');
+  assert.equal(store.profiles['a-new'].name, 'a-new');
+  assert.equal(store.profiles['a-new'].createdAt, created);
+  assert.throws(() => renameProfile(store, 'nope', 'x1'), /不存在/);
+  assert.throws(() => renameProfile(store, 'b', 'a-new'), /已存在/);
 });
 
 test('removeProfile: 删除并清 active', () => {

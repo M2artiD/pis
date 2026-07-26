@@ -38,6 +38,17 @@ export function addProfile(store, input, { force = false } = {}) {
   return store.profiles[name];
 }
 
+export function renameProfile(store, oldName, newName) {
+  const p = store.profiles[oldName];
+  if (!p) throw new Error(`profile "${oldName}" 不存在`);
+  const slug = slugify(newName);
+  if (store.profiles[slug]) throw new Error(`profile "${slug}" 已存在`);
+  delete store.profiles[oldName];
+  store.profiles[slug] = { ...p, name: slug };
+  if (store.active === oldName) store.active = slug;
+  return store.profiles[slug];
+}
+
 export function removeProfile(store, name) {
   if (!store.profiles[name]) throw new Error(`profile "${name}" 不存在`);
   delete store.profiles[name];
