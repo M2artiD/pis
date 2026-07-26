@@ -1,5 +1,11 @@
 # working.md — pis 交接记录
 
+## 2026-07-26 release 预备完成(本条最新)
+
+- 已备齐:LICENSE(MIT)、package.json files 白名单(tarball 19.9kB/15 文件,不含测试与钩子)、keywords;`dist/pis-1.2.0.tgz` + `dist/pis.exe` 双工件;tag v1.0.0/v1.1.0(补打在 7a24c9d)/v1.2.0;58/58 测试;全局 1.2.0。
+- **对外发布被两个用户决策卡住:①npm 名 `pis` 已被占**(registry 上有 1.0.0)→ 需 scoped 名 `@<npm用户名>/pis` 或改名 + `npm login`;**②无 GitHub 远程** → 需用户建 repo/给 gh 授权后 push + `gh release create v1.2.0` 挂工件。未获批准前不做任何对外发布。
+- chalk 6.0.0 major 可升,发布前刻意不动(避免临门换依赖)。
+
 ## 2026-07-26 v1.2.0:OpenAI 格式中转适配(本条最新)
 
 - 用户目标:适配中转的 openai 格式。关键发现:cc-switch codex 类条目 settings_config = {auth:{OPENAI_API_KEY}, config:"<toml>"},toml 含 base_url/model/**wire_api=responses**(是 OpenAI Responses 协议,pi 恰好原生支持 openai-responses)。
