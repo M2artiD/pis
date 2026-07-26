@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0] - 2026-07-26
+
+- **`pis ping [name]`**:反代连通性测试(仿 cc-switch 测活),并发 HEAD、显示 HTTP 状态与延迟,任一不可达退出码 1;交互菜单同步新增"⚡ 测试全部反代连通性";`doctor --net` 复用同一实现
+- 本机实测:5 个中转站 4 可达(amiya 37ms / any ~1.2s / botcf ~3.8s / deepseek 401 正常),flowith 本地代理未启动(ECONNREFUSED)
+- fix:仅 `import-ccs` 时探测 sqlite,其余命令不再打印 ExperimentalWarning
+- 测试 40 个全绿;修复测试死锁(spawnSync 阻塞父进程事件循环导致本地测试服务器无法应答,已改异步 spawn 并留注释)
+
 ## [0.4.0] - 2026-07-26
 
 - **单文件终端 exe**:`npm run build:exe` 产出 `dist/pis.exe`(~84 MB,内含 Node 运行时,免装 Node 直接运行;纯终端界面,无 GUI 窗口)。工具链为 Node 官方 SEA + esbuild + postject

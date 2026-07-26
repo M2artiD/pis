@@ -1,5 +1,12 @@
 # working.md — pis 交接记录
 
+## 2026-07-26 v0.5.0:ping 连通性 + 噪音修复(本条最新)
+
+- 新增 `pis ping [name]`(src/ping.js):并发 HEAD、任何 HTTP 状态=可达、显示延迟;doctor --net 复用;交互菜单加 ping 入口。
+- fix(bin):sqlite 探测仅 import-ccs 触发,消除 ExperimentalWarning 噪音。
+- 测试教训(已留注释):测试内起本地 HTTP 服务器时,子进程必须用**异步** spawn——spawnSync 阻塞父事件循环 → 服务器无法应答 → 假超时死锁。
+- 真实 ping 结果(2026-07-26):amiya(127.0.0.1:8081)200/37ms 在跑;any 200 ~1.2s;botcf-65 200 ~3.8s 偏慢;deepseek 401=可达;flowith(127.0.0.1:8787)ECONNREFUSED 未启动。
+
 ## 2026-07-26 v0.4.0:单文件终端 exe(本条最新)
 
 - 用户目标:"运行界面也要是 exe 那样的,不要 gui,继续 polish" → 交付免装 Node 的单文件终端 exe(非 GUI)。
