@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0] - 2026-07-26
+
+- **交互式 TUI 菜单**:直接运行 `pis` 进入(@inquirer/prompts),上下键选反代激活、导入 cc-switch、新增 profile(key 输入不回显)、体检;非 TTY 下保持打印帮助
+- CLI 层迁移到社区标准包:commander(命令解析)+ chalk(着色);核心模块保持零依赖,30 个测试全绿
+- **Angular 提交规范强制**:commitlint(config-angular)+ husky commit-msg 钩子(坏消息已实测被拒)
+
 ## [0.1.0] - 2026-07-26
 
 首个可用版本(v1):

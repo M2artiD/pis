@@ -1,6 +1,14 @@
 # working.md — pis 交接记录
 
-## 2026-07-26 v0.1.0 落地(本条最新)
+## 2026-07-26 v0.2.0:常用包 + Angular commit + TUI(本条最新)
+
+- 用户要求:git 管理用 angular commit;CLI 尽量用常用包;问"类似 gui 吗"→ 答:是交互式 TUI 菜单,非桌面 GUI。
+- 变更:CLI 层迁移 commander+chalk;新增 src/interactive.js(@inquirer/prompts,TTY 下 `pis` 无参进入);核心模块不动。
+- 提交规范:commitlint(@commitlint/config-angular)+ husky commit-msg;**红-绿已验证**(bad message 被拒 code 1;两笔 angular 提交通过)。历史旧提交不重写(需用户批准且无必要)。
+- 验证:npm test 30/30(含真实 pi E2E);全局命令为 npm 目录链接,仓库即全局(up to date 属正常)。
+- 注意:交互分支无法在无 TTY 的自动化里测,非 TTY 回退路径已有回归测试;交互体验需用户终端手动确认。
+
+## 2026-07-26 v0.1.0 落地
 
 - 完成:计划(docs/plans/2026-07-26-pis-v1.md)→ TDD 五模块 → CLI → E2E → 文档,全程 git 提交(git log 可见 8+ 提交)。
 - 验证命令:

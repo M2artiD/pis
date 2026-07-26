@@ -2,7 +2,7 @@
 
 给 [pi coding agent](https://pi.dev) 做的供应商管理器,专门服务从 Claude Code + ccs/cc-switch 迁移过来的用户:**一条命令把中转站(反代)配置写进 pi,免 `/login` 直接可用**,支持从 cc-switch 一键导入全部既有供应商。
 
-零依赖(Node ≥ 22 内置能力),零配置文件格式学习成本。
+技术栈:核心模块零依赖(Node ≥ 22 内置能力);CLI 层用社区标准包 commander(命令解析)、chalk(着色)、@inquirer/prompts(交互菜单)。
 
 ## 三分钟上手
 
@@ -19,11 +19,15 @@ pis ls                  # 看看导进来了什么
 pis add myrelay --url https://relay.example.com --key sk-xxx --models claude-sonnet-5
 
 # 3. 激活(写入 pi 的 models.json + 默认模型)
-pis use myrelay
+pis use myrelay        # 或者:直接敲 pis,进入交互菜单上下键选
 
 # 4. 直接开 pi,即刻可用;会话里 /model 可见全部模型
 pi
 ```
+
+## 交互模式(类 GUI 的终端菜单)
+
+不带参数直接运行 `pis`,会打开交互式菜单(TUI):上下键选择要激活的反代、回车确认,也可以在菜单里导入 cc-switch、新增 profile(key 输入不回显)、跑体检。所有子命令仍可脚本化调用,交互只是入口糖。
 
 ## 命令一览
 
@@ -61,9 +65,12 @@ pi
 ## 开发
 
 ```powershell
-npm test          # node:test,29 个测试,含真实 pi 的端到端(无 pi 自动跳过)
+npm install       # 会自动装好 husky 钩子(prepare)
+npm test          # node:test,30 个测试,含真实 pi 的端到端(无 pi 自动跳过)
 ```
 
-架构:纯函数核心(`store/piconfig/ccswitch/mask`)+ 原子 IO(`jsonfile`)+ 薄 CLI(`cli`)。实现计划见 `docs/plans/2026-07-26-pis-v1.md`。
+架构:纯函数核心(`store/piconfig/ccswitch/mask`,零依赖)+ 原子 IO(`jsonfile`)+ CLI 层(`cli`/`interactive`,commander + chalk + @inquirer/prompts)。实现计划见 `docs/plans/2026-07-26-pis-v1.md`。
+
+提交规范:**Angular commit**(`feat(scope): …` / `fix:` / `build:` / `docs:` …),由 commitlint(`@commitlint/config-angular`)+ husky 的 commit-msg 钩子强制,不合规的提交会被直接拒绝。
 
 MIT License.
