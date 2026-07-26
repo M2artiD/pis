@@ -180,6 +180,7 @@ export async function cmdImportCcs(opts, env) {
   if (rows.length === 0) { console.log('cc-switch 中没有 claude 类供应商。'); return 0; }
   const store = loadStore(env);
   let imported = 0;
+  let fallbackN = 1;
   for (const row of rows) {
     const r = mapClaudeRow(row.name, row.settings_config);
     if (r.skipped) { info(`跳过 "${r.skipped}":${r.reason}`); continue; }
@@ -191,7 +192,15 @@ export async function cmdImportCcs(opts, env) {
       const p = addProfile(store, r.profile, { force: true });
       ok(`导入 ${label}(profile 名:${p.name})`);
       imported++;
-    } catch (e) { info(`跳过 "${row.name}":${e.message}`); }
+    } catch (e) {
+      if (/生成合法/.test(String(e?.message))) {
+        // 纯中文等无法 slug 化的名字:用 ccs-N 别名兜底导入,而不是丢弃(中文圈 cc-switch 常见命名)
+        while (store.profiles[`ccs-${fallbackN}`]) fallbackN++;
+        const p = addProfile(store, { ...r.profile, name: `ccs-${fallbackN}` }, { force: true });
+        ok(`导入 ${label}(中文名不能作 provider id,已用别名 "${p.name}")`);
+        imported++;
+      } else { info(`跳过 "${row.name}":${e.message}`); }
+    }
   }
   if (!opts.dryRun) {
     saveStore(store, env);

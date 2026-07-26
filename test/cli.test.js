@@ -97,6 +97,25 @@ test('add/modify 的 baseUrl 尾斜杠规范化落库', () => {
   assert.match(run(['show', 'r1'], env).out, /"baseUrl": "https:\/\/a2\.example\.com"/);
 });
 
+test('import-ccs:纯中文名供应商用 ccs-N 兜底导入而非跳过', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { mkdirSync } = await import('node:fs');
+  const env = freshEnv();
+  mkdirSync(env.PIS_HOME, { recursive: true });
+  const dbPath = join(env.PIS_HOME, 'cc.db');
+  const db = new DatabaseSync(dbPath);
+  db.exec('CREATE TABLE providers (id TEXT, app_type TEXT, name TEXT, settings_config TEXT, is_current BOOLEAN DEFAULT 0, sort_index INTEGER)');
+  db.prepare('INSERT INTO providers (id, app_type, name, settings_config, is_current, sort_index) VALUES (?,?,?,?,?,?)')
+    .run('1', 'claude', '星辰中转', JSON.stringify({ env: { ANTHROPIC_BASE_URL: 'https://star.example.com', ANTHROPIC_AUTH_TOKEN: 'sk-starstarstar1' } }), 0, 0);
+  db.close();
+  const r = run(['import-ccs', '--db', dbPath], env);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /ccs-1/, '应以 ccs-1 兜底命名导入:' + r.out);
+  const ls = run(['ls'], env);
+  assert.match(ls.out, /ccs-1/);
+  assert.match(ls.out, /star\.example\.com/);
+});
+
 test('import-ccs 遇到坏库/锁库给出可操作提示', async () => {
   const { writeFileSync, mkdirSync } = await import('node:fs');
   const env = freshEnv();
