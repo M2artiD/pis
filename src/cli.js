@@ -240,6 +240,8 @@ export async function cmdDoctor(opts, env) {
 }
 
 function pkgVersion() {
+  // exe 构建时由 esbuild --define 注入;开发态回退读 package.json
+  if (typeof PIS_BUILD_VERSION !== 'undefined') return PIS_BUILD_VERSION;
   const pkg = readJson(fileURLToPath(new URL('../package.json', import.meta.url)), {});
   return pkg.version ?? 'unknown';
 }
