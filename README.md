@@ -45,7 +45,7 @@ pi
 | `pis rename <old> <new>`(`mv`) | 重命名;激活中的禁止 |
 | `pis modify <name> <key> <url>` | 修改非激活配置的 key/url(ccs 同款限制) |
 | `pis import-ccs [--db path] [--dry-run]` | 从 cc-switch SQLite 导入 claude 类供应商 |
-| `pis ping [name]` | 反代连通性测试(全部或指定):HTTP 状态 + 延迟,任一不可达退出 1 |
+| `pis ping [name]` | 反代连通性测试(全部或指定):HTTP 状态 + 延迟,任一不可达退出 1。注意可达≠可用(401/404 也计为可达,鉴权要发真实请求才知道) |
 | `pis env <name> [--out .env]` | 导出 ANTHROPIC_* 环境变量;`--out` 合并写入文件(备份+原子写,终端只显示脱敏值) |
 | `pis restore` | 用最近备份回滚 `models.json` |
 | `pis doctor [--net]` | 只读体检:pi/配置/fd/rg/(可选)反代连通性 |

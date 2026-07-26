@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.1] - 2026-07-26
+
+按 ccs 家族(cc-switch 等)真实 issue 清单做的部署审计与修复:
+
+- **fix(store):baseUrl 尾斜杠规范化**(add/modify/激活兜底三处)——沙箱实证曾原样透传 `https://x/`,有双斜杠请求风险(cc-switch #5758 同类)
+- **fix(cli):restore 后托管状态同步**——沙箱实证曾出现 `off` 清不掉恢复条目的孤儿(cc-switch #5757 "provider not found" 同类根源);现在恢复后 managedProviders/active 以文件为准
+- **fix(import):锁库/坏库给出可操作提示**(cc-switch #5745 "database is locked" 同类)
+- 审计通过项:合并式写入不覆盖用户配置(#5783/#5770 类,顶层键与手写 provider 实测保留)、空 key 校验(#5763 类)、激活删除保护、掩码显示(#5743 类)
+- docs:ping 标注"可达≠可用"(#5747 误报类)
+- 测试 48 个全绿
+
 ## [1.0.0] - 2026-07-26
 
 **1.0 里程碑:ccs 对齐完成。**
