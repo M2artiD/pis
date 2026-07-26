@@ -179,6 +179,25 @@ test('ping:可达 profile 退出 0,不可达退出 1', async () => {
   } finally { srv.close(); }
 });
 
+test('env:--out 写入合并且 stdout 不泄漏 key;无 --out 时输出 export 内容', async () => {
+  const { writeFileSync, readFileSync } = await import('node:fs');
+  const env = freshEnv();
+  run(['add', 'r1', KEY, 'https://relay.example.com', '--models', 'm1'], env);
+  const outPath = join(env.PIS_HOME, 'test.env');
+  writeFileSync(outPath, 'KEEP_ME=1\nANTHROPIC_BASE_URL=https://old.example.com\n');
+  const r = run(['env', 'r1', '--out', outPath], env);
+  assert.equal(r.code, 0, r.out);
+  assert.ok(!r.out.includes(KEY), '--out 模式 stdout 必须脱敏');
+  const content = readFileSync(outPath, 'utf8');
+  assert.match(content, /^KEEP_ME=1$/m);
+  assert.match(content, /^ANTHROPIC_BASE_URL=https:\/\/relay\.example\.com$/m);
+  assert.ok(content.includes(`ANTHROPIC_AUTH_TOKEN=${KEY}`));
+  // 无 --out:stdout 即 env 内容(导出模式,含真实值)
+  const p = run(['env', 'r1'], env);
+  assert.equal(p.code, 0);
+  assert.ok(p.out.includes(`ANTHROPIC_API_KEY=${KEY}`));
+});
+
 test('ls 输出 ccs 版式:当前配置/可用配置/✓(激活)/➤ 明细', () => {
   const env = freshEnv();
   run(['add', 'r1', KEY, 'https://a.example.com', '--models', 'm1'], env);

@@ -12,6 +12,7 @@ import { readJson, latestBackup, backupFile } from './jsonfile.js';
 import { piAgentDir, piModelsPath, piSettingsPath, pisBackupDir } from './paths.js';
 import { mapClaudeRow, readCcSwitchClaudeProviders } from './ccswitch.js';
 import { pingUrl } from './ping.js';
+import { renderEnv, mergeEnv } from './envfile.js';
 
 const HELP = `pis — pi provider manager(面向 ccs 用户)
 
@@ -30,6 +31,7 @@ const HELP = `pis — pi provider manager(面向 ccs 用户)
   pis import-ccs [--db path] [--dry-run]   从 cc-switch 导入 claude 类供应商
   pis restore                   用最近备份恢复 models.json
   pis ping [name]               测试反代连通性(全部或指定,带延迟)
+  pis env <name> [--out .env]   导出 ANTHROPIC_* 环境变量(--out 合并写入文件)
   pis doctor [--net]            环境体检(只读)
   pis help | version
 
@@ -211,6 +213,29 @@ export async function cmdPing(name, env) {
   return bad === 0 ? 0 : 1;
 }
 
+export async function cmdEnv(name, opts, env) {
+  const store = loadStore(env);
+  const p = store.profiles[name];
+  if (!p) throw new Error(`profile "${name ?? ''}" 不存在,pis ls 查看`);
+  const entries = renderEnv(p);
+  if (!opts.out) {
+    // 导出模式:stdout 即 .env 内容(含真实值),便于重定向/source
+    for (const [k, v] of Object.entries(entries)) console.log(`${k}=${v}`);
+    return 0;
+  }
+  const { existsSync: exists, readFileSync: readF, writeFileSync: writeF, renameSync, copyFileSync: copyF } = await import('node:fs');
+  const outPath = opts.out;
+  if (exists(outPath)) backupFile(outPath, pisBackupDir(env));
+  const existing = exists(outPath) ? readF(outPath, 'utf8') : '';
+  const tmp = outPath + `.tmp-${process.pid}`;
+  writeF(tmp, mergeEnv(existing, entries), 'utf8');
+  renameSync(tmp, outPath);
+  ok(`已把 "${name}" 注入 ${outPath}(key=${maskSecret(p.apiKey)})`);
+  for (const k of Object.keys(entries)) info(`➤ ${k}=${k.includes('KEY') || k.includes('TOKEN') ? maskSecret(entries[k]) : entries[k]}`);
+  info('提示:pi 本体不读 .env(pis use 已直写 models.json);.env 供其他工具/脚本使用。');
+  return 0;
+}
+
 export function cmdRestore(env) {
   const backup = latestBackup(pisBackupDir(env), 'models.json');
   if (!backup) throw new Error('没有可用的 models.json 备份');
@@ -317,6 +342,10 @@ export async function run(argv, env = process.env) {
   program.command('restore').action(guard(() => cmdRestore(env)));
 
   program.command('ping [name]').action(guard((name) => cmdPing(name, env)));
+
+  program.command('env <name>')
+    .option('--out <path>')
+    .action(guard((name, opts) => cmdEnv(name, opts, env)));
 
   program.command('doctor')
     .option('--net', undefined, false)
