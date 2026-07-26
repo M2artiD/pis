@@ -1,5 +1,12 @@
 # working.md — pis 交接记录
 
+## 2026-07-26 v0.4.0:单文件终端 exe(本条最新)
+
+- 用户目标:"运行界面也要是 exe 那样的,不要 gui,继续 polish" → 交付免装 Node 的单文件终端 exe(非 GUI)。
+- 方案:Node 官方 SEA;esbuild 打包(cjs,禁 TLA → bin 改 async main)+ postject 注入 node.exe 副本;版本号 esbuild define 注入(PIS_BUILD_VERSION),开发态回退读 package.json;SEA 内跳过 sqlite respawn(node:sea isSea)。
+- 实测:dist/pis.exe 84.1MB;version/help/ls/doctor/import-ccs --dry-run(sqlite)全通过。postject "signature seems corrupted" 警告 = 覆盖签名的正常现象;esbuild import.meta 警告 = 回退分支,exe 内不执行。
+- dist/ 已 gitignore;重建命令 npm run build:exe。交互菜单在 exe 内依赖真 TTY,自动化环境未验证画面。
+
 ## 2026-07-26 v0.3.0:界面与工作原理对齐 ccs(本条最新)
 
 - 用户目标:界面做得和 ccs 差不多、工作原理与 ccs 一致;强调 git 按 angular 规则 commit。

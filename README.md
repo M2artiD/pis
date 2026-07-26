@@ -66,11 +66,19 @@ pi
 | 数据来源 | 自建 SQLite | 可直接导入 cc-switch 的 db |
 | 故障转移 | 内置代理 | 不做(单一职责);可配合 cc-switch 本地代理:`pis add proxy --url http://127.0.0.1:15721 ...` |
 
+## 单文件 exe(免装 Node)
+
+```powershell
+npm run build:exe    # 产出 dist\pis.exe(~84 MB,内含 Node 运行时)
+```
+
+把 `dist\pis.exe` 拷到任意机器/任意目录(建议放进 PATH)直接运行,所有命令与交互菜单和 npm 版完全一致——纯终端程序,不弹任何 GUI 窗口。构建用的是 Node 官方 SEA(esbuild 打包 + postject 注入),`import-ccs` 的 SQLite 读取在 exe 内同样可用。
+
 ## 开发
 
 ```powershell
 npm install       # 会自动装好 husky 钩子(prepare)
-npm test          # node:test,30 个测试,含真实 pi 的端到端(无 pi 自动跳过)
+npm test          # node:test,37 个测试,含真实 pi 的端到端(无 pi 自动跳过)
 ```
 
 架构:纯函数核心(`store/piconfig/ccswitch/mask`,零依赖)+ 原子 IO(`jsonfile`)+ CLI 层(`cli`/`interactive`,commander + chalk + @inquirer/prompts)。实现计划见 `docs/plans/2026-07-26-pis-v1.md`。

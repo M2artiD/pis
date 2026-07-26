@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0] - 2026-07-26
+
+- **单文件终端 exe**:`npm run build:exe` 产出 `dist/pis.exe`(~84 MB,内含 Node 运行时,免装 Node 直接运行;纯终端界面,无 GUI 窗口)。工具链为 Node 官方 SEA + esbuild + postject
+- exe 内实测:version/help/ls/doctor/import-ccs(含 node:sqlite)全部正常
+- 入口改造:去顶层 await(SEA 的 CJS 打包要求)、SEA 环境跳过 sqlite respawn、版本号编译期注入(esbuild define)
+
 ## [0.3.0] - 2026-07-26
 
 界面与工作原理对齐 ccs(shuiyihan12/ccs):
