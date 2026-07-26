@@ -28,12 +28,42 @@ export function mapClaudeRow(name, settingsConfig) {
   };
 }
 
-export async function readCcSwitchClaudeProviders(dbPath) {
+// codex 类条目:settings_config = { auth: { OPENAI_API_KEY }, config: "<codex config.toml 文本>" }
+// TOML 只取三个键,不引全量解析器:model / base_url / wire_api(responses|chat)
+export function mapCodexRow(name, settingsConfig) {
+  let cfg;
+  try { cfg = JSON.parse(settingsConfig); } catch { return { skipped: name, reason: 'settings_config 不是合法 JSON' }; }
+  const apiKey = cfg?.auth?.OPENAI_API_KEY;
+  const toml = typeof cfg?.config === 'string' ? cfg.config : '';
+  const baseUrl = toml.match(/^\s*base_url\s*=\s*"([^"]+)"/m)?.[1];
+  const model = toml.match(/^\s*model\s*=\s*"([^"]+)"/m)?.[1];
+  const wire = toml.match(/^\s*wire_api\s*=\s*"([^"]+)"/m)?.[1];
+  if (!baseUrl) return { skipped: name, reason: '无 base_url(多为官方直连,无需导入)' };
+  if (!apiKey) return { skipped: name, reason: '无 auth.OPENAI_API_KEY' };
+  return {
+    profile: {
+      name,
+      api: wire === 'responses' ? 'openai-responses' : 'openai-completions',
+      baseUrl,
+      apiKey,
+      models: model ? [model] : ['gpt-5.6-sol'],
+      defaultModel: model || undefined,
+      source: 'cc-switch-codex',
+    },
+    seededDefaults: !model,
+  };
+}
+
+export async function readCcSwitchProviders(dbPath, appType) {
   const { DatabaseSync } = await import('node:sqlite'); // 动态 import:无 sqlite 支持时其余命令不受影响
   const db = new DatabaseSync(dbPath, { readOnly: true });
   try {
     return db.prepare(
-      "SELECT name, settings_config, is_current FROM providers WHERE app_type = 'claude' ORDER BY sort_index, name",
-    ).all();
+      'SELECT name, settings_config, is_current FROM providers WHERE app_type = ? ORDER BY sort_index, name',
+    ).all(appType);
   } finally { db.close(); }
+}
+
+export function readCcSwitchClaudeProviders(dbPath) {
+  return readCcSwitchProviders(dbPath, 'claude');
 }

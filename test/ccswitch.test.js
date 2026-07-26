@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mapClaudeRow, readCcSwitchClaudeProviders, DEFAULT_CLAUDE_MODELS } from '../src/ccswitch.js';
+import { mapClaudeRow, mapCodexRow, readCcSwitchClaudeProviders, readCcSwitchProviders, DEFAULT_CLAUDE_MODELS } from '../src/ccswitch.js';
 
 test('mapClaudeRow: 完整 env → profile', () => {
   const cfg = JSON.stringify({ env: {
@@ -28,6 +28,51 @@ test('mapClaudeRow: 无 baseUrl/key → skipped;无模型 → 种子默认', () 
   const seeded = mapClaudeRow('o', JSON.stringify({ env: { ANTHROPIC_BASE_URL: 'https://x', ANTHROPIC_API_KEY: 'sk-abcdefabcdef' } }));
   assert.deepEqual(seeded.profile.models, DEFAULT_CLAUDE_MODELS);
   assert.equal(seeded.seededDefaults, true);
+});
+
+const CODEX_TOML = `
+model_provider = "custom"
+model = "gpt-5.6-luna"
+
+[model_providers.custom]
+name = "custom"
+wire_api = "responses"
+requires_openai_auth = true
+base_url = "https://relay.example.com/v1"
+`;
+
+test('mapCodexRow: TOML → openai profile(responses 线协议)', () => {
+  const cfg = JSON.stringify({ auth: { OPENAI_API_KEY: 'sk-openai-relay-key1' }, config: CODEX_TOML });
+  const r = mapCodexRow('any', cfg);
+  assert.equal(r.profile.baseUrl, 'https://relay.example.com/v1');
+  assert.equal(r.profile.apiKey, 'sk-openai-relay-key1');
+  assert.equal(r.profile.api, 'openai-responses');
+  assert.deepEqual(r.profile.models, ['gpt-5.6-luna']);
+  assert.equal(r.profile.defaultModel, 'gpt-5.6-luna');
+});
+
+test('mapCodexRow: wire_api=chat → openai-completions;缺 base_url/key → skipped', () => {
+  const chat = JSON.stringify({ auth: { OPENAI_API_KEY: 'sk-openai-relay-key1' }, config: CODEX_TOML.replace('"responses"', '"chat"') });
+  assert.equal(mapCodexRow('c', chat).profile.api, 'openai-completions');
+  const noUrl = JSON.stringify({ auth: { OPENAI_API_KEY: 'sk-openai-relay-key1' }, config: 'model = "m"' });
+  assert.match(mapCodexRow('n', noUrl).reason, /base_url/);
+  const noKey = JSON.stringify({ auth: {}, config: CODEX_TOML });
+  assert.match(mapCodexRow('k', noKey).reason, /OPENAI_API_KEY/);
+  assert.match(mapCodexRow('b', '{bad').reason, /JSON/);
+});
+
+test('readCcSwitchProviders: 按 app_type 读取', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const dbPath = join(mkdtempSync(join(tmpdir(), 'pis-ccs2-')), 'cc.db');
+  const db = new DatabaseSync(dbPath);
+  db.exec('CREATE TABLE providers (id TEXT, app_type TEXT, name TEXT, settings_config TEXT, is_current BOOLEAN DEFAULT 0, sort_index INTEGER)');
+  const ins = db.prepare('INSERT INTO providers (id, app_type, name, settings_config, is_current, sort_index) VALUES (?,?,?,?,?,?)');
+  ins.run('1', 'claude', 'C1', '{}', 0, 0);
+  ins.run('2', 'codex', 'X1', '{}', 0, 1);
+  db.close();
+  const codex = await readCcSwitchProviders(dbPath, 'codex');
+  assert.equal(codex.length, 1);
+  assert.equal(codex[0].name, 'X1');
 });
 
 test('readCcSwitchClaudeProviders: 从夹具 db 读取 claude 行', async () => {
