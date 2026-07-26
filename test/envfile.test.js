@@ -25,6 +25,14 @@ test('mergeEnv: 替换同名键、保留无关行、追加缺失键', () => {
   assert.match(merged, /^ANTHROPIC_API_KEY=sk-x$/m, '缺失键追加');
 });
 
+test('mergeEnv: 认得 "export KEY=" 前缀行,替换而非追加重复', () => {
+  const existing = 'export ANTHROPIC_BASE_URL=https://old.example.com\nOTHER=1\n';
+  const merged = mergeEnv(existing, { ANTHROPIC_BASE_URL: 'https://new.example.com' });
+  assert.equal([...merged.matchAll(/ANTHROPIC_BASE_URL=/g)].length, 1, '不得追加重复键');
+  assert.ok(!merged.includes('old.example.com'));
+  assert.match(merged, /^OTHER=1$/m);
+});
+
 test('mergeEnv: 空文件与重复键去重', () => {
   const merged = mergeEnv('', { A: '1' });
   assert.match(merged, /^A=1$/m);

@@ -15,7 +15,7 @@ export function mergeEnv(existing, entries) {
   const lines = String(existing ?? '').split(/\r?\n/);
   const out = [];
   for (const line of lines) {
-    const m = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=/);
+    const m = line.match(/^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=/);
     if (m && m[1] in entries) {
       if (m[1] in pending) {
         out.push(`${m[1]}=${entries[m[1]]}`);
