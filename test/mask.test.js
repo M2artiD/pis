@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { maskSecret } from '../src/mask.js';
 
-test('长 key 保留前4后3', () => {
-  assert.equal(maskSecret('sk-1234567890abcdef'), 'sk-1…def');
+test('长 key:ccs 风格星号掩码,保留前4后3', () => {
+  assert.equal(maskSecret('sk-1234567890abcdef'), 'sk-1****def');
 });
 test('短值全遮蔽', () => {
   assert.equal(maskSecret('abc'), '***');
