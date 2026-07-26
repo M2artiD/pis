@@ -146,6 +146,39 @@ test('modify:仅允许修改非激活配置(ccs 原理)', () => {
   assert.match(refuse.out, /先切换/);
 });
 
+test('ping:可达 profile 退出 0,不可达退出 1', async () => {
+  const { default: http } = await import('node:http');
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const pexec = promisify(execFile);
+  // 注意:ping 必须用异步 spawn——spawnSync 会阻塞本进程事件循环,测试服务器将无法应答(死锁)
+  const runAsync = async (args, env) => {
+    try {
+      const { stdout, stderr } = await pexec(process.execPath, [BIN, ...args], { env: { ...process.env, ...env }, encoding: 'utf8' });
+      return { code: 0, out: stdout + stderr };
+    } catch (e) {
+      return { code: typeof e.code === 'number' ? e.code : 1, out: (e.stdout ?? '') + (e.stderr ?? '') };
+    }
+  };
+  const srv = http.createServer((req, res) => { res.statusCode = 404; res.end(); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const port = srv.address().port;
+  try {
+    const env = freshEnv();
+    run(['add', 'up', KEY, `http://127.0.0.1:${port}`, '--models', 'm1'], env);
+    run(['add', 'down', KEY, 'http://127.0.0.1:1', '--models', 'm1'], env);
+    const okPing = await runAsync(['ping', 'up'], env);
+    assert.equal(okPing.code, 0, okPing.out);
+    assert.match(okPing.out, /HTTP 404/);
+    const badPing = await runAsync(['ping', 'down'], env);
+    assert.equal(badPing.code, 1);
+    const all = await runAsync(['ping'], env);
+    assert.equal(all.code, 1, '有任一不可达则整体退出 1');
+    assert.match(all.out, /up/);
+    assert.match(all.out, /down/);
+  } finally { srv.close(); }
+});
+
 test('ls 输出 ccs 版式:当前配置/可用配置/✓(激活)/➤ 明细', () => {
   const env = freshEnv();
   run(['add', 'r1', KEY, 'https://a.example.com', '--models', 'm1'], env);

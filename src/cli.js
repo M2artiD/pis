@@ -11,6 +11,7 @@ import { activateProfile, deactivateAll } from './piconfig.js';
 import { readJson, latestBackup, backupFile } from './jsonfile.js';
 import { piAgentDir, piModelsPath, piSettingsPath, pisBackupDir } from './paths.js';
 import { mapClaudeRow, readCcSwitchClaudeProviders } from './ccswitch.js';
+import { pingUrl } from './ping.js';
 
 const HELP = `pis — pi provider manager(面向 ccs 用户)
 
@@ -28,6 +29,7 @@ const HELP = `pis — pi provider manager(面向 ccs 用户)
   pis modify <name> <key> <url> 修改非激活配置的 key/url
   pis import-ccs [--db path] [--dry-run]   从 cc-switch 导入 claude 类供应商
   pis restore                   用最近备份恢复 models.json
+  pis ping [name]               测试反代连通性(全部或指定,带延迟)
   pis doctor [--net]            环境体检(只读)
   pis help | version
 
@@ -189,6 +191,26 @@ export async function cmdImportCcs(opts, env) {
   return 0;
 }
 
+export async function cmdPing(name, env) {
+  const store = loadStore(env);
+  const targets = name
+    ? (store.profiles[name] ? [store.profiles[name]] : (() => { throw new Error(`profile "${name}" 不存在`); })())
+    : Object.keys(store.profiles).sort().map((n) => store.profiles[n]);
+  if (targets.length === 0) { console.log('(没有任何 profile,先 pis add 或 pis import-ccs)'); return 0; }
+  console.log('⚡ 测试连通性(HEAD,5s 超时):');
+  const results = await Promise.all(targets.map(async (p) => ({ p, r: await pingUrl(p.baseUrl) })));
+  let bad = 0;
+  for (const { p, r } of results) {
+    const mark = r.ok ? chalk.green('✓') : chalk.red('✗');
+    const active = p.name === store.active ? chalk.green(' (激活)') : '';
+    const detail = r.ok ? `HTTP ${r.status}  ${r.ms}ms` : chalk.red(String(r.error));
+    console.log(`  ${mark} ${p.name.padEnd(16)} ${p.baseUrl}  ${detail}${active}`);
+    if (!r.ok) bad++;
+  }
+  console.log(bad === 0 ? '\n全部可达。' : `\n${bad}/${results.length} 不可达。`);
+  return bad === 0 ? 0 : 1;
+}
+
 export function cmdRestore(env) {
   const backup = latestBackup(pisBackupDir(env), 'models.json');
   if (!backup) throw new Error('没有可用的 models.json 备份');
@@ -230,10 +252,8 @@ export async function cmdDoctor(opts, env) {
   }
   if (opts.net && store.active) {
     const p = store.profiles[store.active];
-    try {
-      const res = await fetch(p.baseUrl, { method: 'HEAD', signal: AbortSignal.timeout(5000) });
-      check(`反代连通 ${p.baseUrl}(HTTP ${res.status})`, true);
-    } catch (e) { check(`反代连通 ${p.baseUrl}`, false, String(e?.cause?.code ?? e.message)); }
+    const r = await pingUrl(p.baseUrl);
+    check(`反代连通 ${p.baseUrl}${r.ok ? `(HTTP ${r.status}, ${r.ms}ms)` : ''}`, r.ok, r.ok ? undefined : String(r.error));
   }
   console.log(bad === 0 ? '\n一切正常。' : `\n${bad} 项异常。`);
   return bad === 0 ? 0 : 1;
@@ -295,6 +315,8 @@ export async function run(argv, env = process.env) {
     .action(guard((opts) => cmdImportCcs(opts, env)));
 
   program.command('restore').action(guard(() => cmdRestore(env)));
+
+  program.command('ping [name]').action(guard((name) => cmdPing(name, env)));
 
   program.command('doctor')
     .option('--net', undefined, false)

@@ -1,6 +1,6 @@
 import chalk from 'chalk';
 import { loadStore } from './store.js';
-import { fmtProfile, cmdUse, cmdOff, cmdImportCcs, cmdDoctor, cmdAdd } from './cli.js';
+import { fmtProfile, cmdUse, cmdOff, cmdImportCcs, cmdDoctor, cmdAdd, cmdPing } from './cli.js';
 
 // 交互式主菜单(仅 TTY 下由 `pis` 无参进入)
 export async function interactiveHome(env = process.env) {
@@ -18,6 +18,7 @@ export async function interactiveHome(env = process.env) {
       { name: '⇩ 从 cc-switch 导入', value: { t: 'import' } },
       { name: '+ 添加新 profile', value: { t: 'add' } },
       ...(store.managedProviders.length ? [{ name: '⏻ 取消激活(off)', value: { t: 'off' } }] : []),
+      ...(names.length ? [{ name: '⚡ 测试全部反代连通性(ping)', value: { t: 'ping' } }] : []),
       { name: '♥ 体检(doctor)', value: { t: 'doctor' } },
       { name: '退出', value: { t: 'quit' } },
     ];
@@ -43,6 +44,8 @@ export async function interactiveHome(env = process.env) {
       }
       case 'off':
         return cmdOff(env);
+      case 'ping':
+        return await cmdPing(undefined, env);
       case 'doctor':
         return await cmdDoctor({ net: true }, env);
       default:
