@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { maskSecret } from './mask.js';
-import { loadStore, saveStore, addProfile, removeProfile, renameProfile } from './store.js';
+import { loadStore, saveStore, addProfile, removeProfile, renameProfile, normalizeBaseUrl } from './store.js';
 import { activateProfile, deactivateAll } from './piconfig.js';
 import { readJson, latestBackup, backupFile } from './jsonfile.js';
 import { piAgentDir, piModelsPath, piSettingsPath, pisBackupDir } from './paths.js';
@@ -159,17 +159,24 @@ export function cmdModify(name, key, url, env) {
   if (store.active === name) {
     throw new Error(`无法修改当前激活的配置 '${name}',请先切换(pis use <其他> 或 pis off),改完再切回来`);
   }
+  const baseUrl = normalizeBaseUrl(url);
+  if (!baseUrl) throw new Error('baseUrl 不能为空');
   p.apiKey = key;
-  p.baseUrl = url;
+  p.baseUrl = baseUrl;
   saveStore(store, env);
-  ok(`已修改 "${name}"(key=${maskSecret(key)}, url=${url})`);
+  ok(`已修改 "${name}"(key=${maskSecret(key)}, url=${baseUrl})`);
   return 0;
 }
 
 export async function cmdImportCcs(opts, env) {
   const dbPath = opts.db ?? join(homedir(), '.cc-switch', 'cc-switch.db');
   if (!existsSync(dbPath)) throw new Error(`找不到 cc-switch 数据库:${dbPath}(--db 指定路径)`);
-  const rows = await readCcSwitchClaudeProviders(dbPath);
+  let rows;
+  try {
+    rows = await readCcSwitchClaudeProviders(dbPath);
+  } catch (e) {
+    throw new Error(`读取 cc-switch 数据库失败:${e?.message ?? e}。cc-switch 正在运行时可能锁库,请关闭后重试,或复制 db 文件后用 --db 指向副本`);
+  }
   if (rows.length === 0) { console.log('cc-switch 中没有 claude 类供应商。'); return 0; }
   const store = loadStore(env);
   let imported = 0;
@@ -241,8 +248,16 @@ export function cmdRestore(env) {
   if (!backup) throw new Error('没有可用的 models.json 备份');
   backupFile(piModelsPath(env), pisBackupDir(env)); // 恢复前先备份当前状态
   copyFileSync(backup, piModelsPath(env));
+  // 恢复后的文件是新事实,托管状态必须跟着走,否则 off/current 失同步、留下孤儿条目
+  const store = loadStore(env);
+  const models = readJson(piModelsPath(env), {});
+  const present = Object.keys(store.profiles).filter((n) => Boolean(models.providers?.[n]));
+  const settings = (() => { try { return readJson(piSettingsPath(env), {}); } catch { return {}; } })();
+  store.managedProviders = present;
+  store.active = present.includes(settings.defaultProvider) ? settings.defaultProvider : (present[0] ?? null);
+  saveStore(store, env);
   ok(`已从 ${basename(backup)} 恢复 ${piModelsPath(env)}`);
-  info('注意:restore 只回滚 models.json,store 的 active 状态请用 pis current 核对。');
+  info(`托管状态已同步:active=${store.active ?? '(无)'}${present.length ? ',托管=[' + present.join(', ') + ']' : ''}`);
   return 0;
 }
 

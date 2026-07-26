@@ -69,7 +69,7 @@ test('use 不存在的 profile → 报错退出 1', () => {
   assert.match(r.out, /不存在/);
 });
 
-test('restore 恢复 models.json', () => {
+test('restore 恢复 models.json 并同步托管状态(off 可清掉恢复的条目)', () => {
   const env = freshEnv();
   run(['add', 'r1', '--url', 'https://a.example.com', '--key', KEY, '--models', 'm1'], env);
   run(['use', 'r1'], env); // 第一次写入(此前无文件,无备份)
@@ -79,6 +79,34 @@ test('restore 恢复 models.json', () => {
   assert.equal(restored.code, 0, restored.out);
   const models = JSON.parse(readFileSync(join(env.PI_CODING_AGENT_DIR, 'models.json'), 'utf8'));
   assert.ok(models.providers.r1, '应恢复到 r1 版本');
+  // 所有权必须跟着恢复后的文件走(cc-switch #5757 状态失同步类问题)
+  const cur = run(['current'], env);
+  assert.equal(cur.code, 0, '恢复后 current 应确认已落盘:' + cur.out);
+  assert.match(cur.out, /r1/);
+  assert.equal(run(['off'], env).code, 0);
+  const after = JSON.parse(readFileSync(join(env.PI_CODING_AGENT_DIR, 'models.json'), 'utf8'));
+  assert.equal(after.providers.r1, undefined, 'off 必须能清掉恢复回来的托管条目,不留孤儿');
+});
+
+test('add/modify 的 baseUrl 尾斜杠规范化落库', () => {
+  const env = freshEnv();
+  run(['add', 'r1', KEY, 'https://a.example.com/', '--models', 'm1'], env);
+  assert.match(run(['show', 'r1'], env).out, /"baseUrl": "https:\/\/a\.example\.com"/);
+  run(['add', 'r2', KEY, 'https://b.example.com', '--models', 'm1'], env);
+  run(['modify', 'r1', 'sk-newkeynewkey99', 'https://a2.example.com//'], env);
+  assert.match(run(['show', 'r1'], env).out, /"baseUrl": "https:\/\/a2\.example\.com"/);
+});
+
+test('import-ccs 遇到坏库/锁库给出可操作提示', async () => {
+  const { writeFileSync, mkdirSync } = await import('node:fs');
+  const env = freshEnv();
+  mkdirSync(env.PIS_HOME, { recursive: true });
+  const fake = join(env.PIS_HOME, 'fake.db');
+  writeFileSync(fake, 'not a sqlite db');
+  const r = run(['import-ccs', '--db', fake], env);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /cc-switch 数据库失败/);
+  assert.match(r.out, /锁库|副本/);
 });
 
 test('show 输出脱敏 key(ccs 星号风格)', () => {
