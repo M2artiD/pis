@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.0] - 2026-07-26
+
+**OpenAI 格式中转适配**:
+
+- `--api` 支持三种:`anthropic` / `openai`(chat completions)/ `openai-responses`(codex 系中转常用的 Responses 线协议)
+- **`pis import-ccs --codex`**:导入 cc-switch 的 codex 类(OpenAI 格式)中转——解析 config.toml 的 `base_url`/`model`/`wire_api` 自动选择 api 类型;本机实测导入 8 个(含 responses 协议识别、官方直连跳过)
+- **跨类型同名保护**:codex 导入撞上 claude 类同名 profile 时自动加 `-oai` 后缀,绝不覆盖(实测 amiya/any/flowith 双版本并存)
+- `pis env` 对 openai 系 profile 导出 `OPENAI_BASE_URL/OPENAI_API_KEY/OPENAI_MODEL`
+- openai 系 add 时缺 `/v1` 结尾给出提示;ls/交互菜单显示 `oai-resp`/`openai` 类型标签;交互添加流程增加接口格式选择
+- E2E:真实 pi 0.82.1 确认 `openai-responses` 托管条目可被 `--list-models` 列出
+- 测试 58 个全绿
+
 ## [1.1.0] - 2026-07-26
 
 第二轮自查修复 + UI 升级:

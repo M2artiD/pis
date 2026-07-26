@@ -1,5 +1,13 @@
 # working.md — pis 交接记录
 
+## 2026-07-26 v1.2.0:OpenAI 格式中转适配(本条最新)
+
+- 用户目标:适配中转的 openai 格式。关键发现:cc-switch codex 类条目 settings_config = {auth:{OPENAI_API_KEY}, config:"<toml>"},toml 含 base_url/model/**wire_api=responses**(是 OpenAI Responses 协议,pi 恰好原生支持 openai-responses)。
+- 落地:store 三种 api 映射;ccswitch.mapCodexRow(轻量正则取三键,不引 TOML 解析器,注意 ^model 不会误匹配 model_provider);import-ccs --codex;env 按 api 系导出 OPENAI_*/ANTHROPIC_*;/v1 缺失提示;ls 标签 oai-resp。
+- **教训:dry-run 救了一次**——codex 与 claude 同名(amiya/any/flowith),force:true 会静默覆盖用户 claude 配置;先红后修:跨类型同名自动 -oai 后缀(source 字段判别),真实导入验证双版本并存。
+- 真实数据:8 个 codex 中转导入(星辰→ccs-1),现 13 个 profile;E2E 扩展:pi --list-models 认 openai-responses 条目。
+- 待观察:openai-responses 中转的真实对话未验证(需用户 sw 后开 pi 实测);BotCF 三个 key 指向同一 base_url(用户自己的多账号,原样保留)。
+
 ## 2026-07-26 v1.1.0:二轮自查 + 驻留式 TUI(本条最新)
 
 - 自查发现并修复 3 个真实 bug:①备份名无 pid → 跨进程同秒静默覆盖(数据丢失类,jsonfile.js);②mergeEnv 不认 `export KEY=` 行 → 追加重复键;③纯中文供应商名 slugify 失败被整条跳过 → 改 ccs-N 别名兜底(import 循环内,fallbackN 自增避让)。

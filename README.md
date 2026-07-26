@@ -25,6 +25,18 @@ pis use myrelay        # 或者:直接敲 pis,进入交互菜单上下键选
 pi
 ```
 
+## OpenAI 格式中转
+
+三种接口格式一等公民支持:`--api anthropic`(默认)、`--api openai`(/v1/chat/completions)、`--api openai-responses`(codex 系中转常用):
+
+```powershell
+pis add myoai sk-xxx https://relay.example.com/v1 --api openai-responses --models gpt-5.6-luna
+pis import-ccs --codex     # 或者直接把 cc-switch 里的 codex 类中转全部导进来
+pis env myoai              # openai 系 profile 导出的是 OPENAI_BASE_URL / OPENAI_API_KEY
+```
+
+注意:OpenAI 兼容网关的 baseUrl 通常需以 `/v1` 结尾(缺了会提示);模型名填中转实际提供的(如 `gpt-5.6-sol`、`grok-4.5`)。
+
 ## 交互模式(类 GUI 的终端菜单)
 
 不带参数直接运行 `pis`,会打开交互式菜单(TUI):上下键选择要激活的反代、回车确认,也可以在菜单里导入 cc-switch、新增 profile(key 输入不回显)、跑体检。所有子命令仍可脚本化调用,交互只是入口糖。
@@ -44,7 +56,7 @@ pi
 | `pis rm <name>`(`delete`/`del`) | 删除配置;**激活中的禁止删除,先切换**(ccs 同款保护) |
 | `pis rename <old> <new>`(`mv`) | 重命名;激活中的禁止 |
 | `pis modify <name> <key> <url>` | 修改非激活配置的 key/url(ccs 同款限制) |
-| `pis import-ccs [--db path] [--dry-run]` | 从 cc-switch SQLite 导入 claude 类供应商 |
+| `pis import-ccs [--codex] [--db path] [--dry-run]` | 从 cc-switch 导入:默认 claude 类(Anthropic 格式);`--codex` 导入 codex 类(OpenAI 格式,自动识别 responses/chat 协议,同名自动 `-oai` 后缀不覆盖) |
 | `pis ping [name]` | 反代连通性测试(全部或指定):HTTP 状态 + 延迟,任一不可达退出 1。注意可达≠可用(401/404 也计为可达,鉴权要发真实请求才知道) |
 | `pis env <name> [--out .env]` | 导出 ANTHROPIC_* 环境变量;`--out` 合并写入文件(备份+原子写,终端只显示脱敏值) |
 | `pis restore` | 用最近备份回滚 `models.json` |
