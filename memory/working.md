@@ -1,5 +1,12 @@
 # working.md — pis 交接记录
 
+## 2026-07-26 v1.1.0:二轮自查 + 驻留式 TUI(本条最新)
+
+- 自查发现并修复 3 个真实 bug:①备份名无 pid → 跨进程同秒静默覆盖(数据丢失类,jsonfile.js);②mergeEnv 不认 `export KEY=` 行 → 追加重复键;③纯中文供应商名 slugify 失败被整条跳过 → 改 ccs-N 别名兜底(import 循环内,fallbackN 自增避让)。
+- TUI:interactive.js 改驻留循环——头部 `pis v版本 · 当前:xxx`;use 确认后即退出去开 pi;import/add/off/ping/doctor 执行后"回车返回菜单";每轮循环重读 store 保证状态新鲜。交互画面仍需真 TTY 人工确认。
+- 花絮:75 字符提交头被自己的 commitlint 钩子拒绝,缩短后过——规则闭环可信。
+- 遗留观察项:GBK 老终端 emoji 乱码(未处理);pi 首轮真实对话仍未验证(等用户 sw + 开 pi)。
+
 ## 2026-07-26 v1.0.1:ccs-issue 驱动的部署审计(本条最新)
 
 - 方法:拉 shuiyihan12/ccs、Cupnfish(几乎无 issue)与 cc-switch 最近 100 条 issue/PR 提炼坑类 → 用 dist/pis.exe 在全新沙箱走全生命周期 + 定向探针 → 实证 → TDD 修复 → exe 复验。
