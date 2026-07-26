@@ -41,11 +41,19 @@ export async function interactiveHome(env = process.env) {
           continue;
         case 'add': {
           const name = await input({ message: 'profile 名称:', validate: (v) => v.trim() ? true : '必填' });
+          const api = await select({
+            message: '接口格式:',
+            choices: [
+              { name: 'Anthropic 格式(Claude 系中转)', value: 'anthropic' },
+              { name: 'OpenAI Chat Completions(/v1/chat/completions)', value: 'openai' },
+              { name: 'OpenAI Responses(codex 系中转常用)', value: 'openai-responses' },
+            ],
+          });
           const url = await input({ message: '反代 baseUrl(https://…):', validate: (v) => /^https?:\/\//.test(v) ? true : '需以 http(s):// 开头' });
           const key = await password({ message: 'API key(输入不回显):', mask: '*' });
-          const models = await input({ message: '模型 id(逗号分隔,回车用默认 claude 三件套):' });
+          const models = await input({ message: `模型 id(逗号分隔,回车用默认${api === 'anthropic' ? ' claude 三件套' : ' claude 三件套——OpenAI 系请填中转实际模型名'}):` });
           try {
-            cmdAdd(name, { url, key, models: models.trim() || undefined, api: 'anthropic', force: false }, env);
+            cmdAdd(name, { url, key, models: models.trim() || undefined, api, force: false }, env);
           } catch (e) { console.error(chalk.red('✗') + ' ' + (e?.message ?? e)); }
           await pause();
           continue;

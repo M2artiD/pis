@@ -23,4 +23,14 @@ test('E2E: pis use 后真实 pi --list-models 能看到托管 provider', { skip:
   const out = pi.stdout + pi.stderr;
   assert.match(out, /e2e-relay/, `pi 应列出托管 provider,实际输出:\n${out.slice(0, 2000)}`);
   assert.match(out, /claude-sonnet-5/, 'pi 应列出托管模型');
+
+  // OpenAI Responses 格式中转:pi 也必须认
+  let r2 = spawnSync(process.execPath, [BIN, 'add', 'e2e-oai', '--url', 'https://oai.invalid/v1', '--key', 'sk-e2e-oai-fake-key', '--api', 'openai-responses', '--models', 'gpt-5.6-luna'], { env, encoding: 'utf8' });
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  r2 = spawnSync(process.execPath, [BIN, 'use', 'e2e-oai'], { env, encoding: 'utf8' });
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  const pi2 = spawnSync('pi', ['--offline', '--list-models', 'e2e-oai'], { env, encoding: 'utf8', shell: WIN, timeout: 90000 });
+  const out2 = pi2.stdout + pi2.stderr;
+  assert.match(out2, /e2e-oai/, `pi 应列出 openai-responses 托管 provider,实际输出:\n${out2.slice(0, 2000)}`);
+  assert.match(out2, /gpt-5\.6-luna/, 'pi 应列出 openai 中转模型');
 });

@@ -6,11 +6,11 @@ import { homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { maskSecret } from './mask.js';
-import { loadStore, saveStore, addProfile, removeProfile, renameProfile, normalizeBaseUrl } from './store.js';
+import { loadStore, saveStore, addProfile, removeProfile, renameProfile, normalizeBaseUrl, slugify } from './store.js';
 import { activateProfile, deactivateAll } from './piconfig.js';
 import { readJson, latestBackup, backupFile } from './jsonfile.js';
 import { piAgentDir, piModelsPath, piSettingsPath, pisBackupDir } from './paths.js';
-import { mapClaudeRow, readCcSwitchClaudeProviders } from './ccswitch.js';
+import { mapClaudeRow, mapCodexRow, readCcSwitchProviders } from './ccswitch.js';
 import { pingUrl } from './ping.js';
 import { renderEnv, mergeEnv } from './envfile.js';
 
@@ -19,7 +19,8 @@ const HELP = `pis — pi provider manager(面向 ccs 用户)
 用法(命令与别名对齐 ccs):
   pis                           交互式菜单(上下键选反代)
   pis add <name> <apiKey> <baseUrl>        新增配置(ccs 同款位置参数)
-      也支持 flags:--url --key [--api anthropic|openai] [--models a,b] [--default-model m] [--force]
+      也支持 flags:--url --key [--api anthropic|openai|openai-responses]
+                    [--models a,b] [--default-model m] [--force]
   pis ls | list                 列出配置:当前配置 + 可用配置(✓ 激活 / • 未激活)
   pis use|switch|sw <name> [--no-default]  切换配置:写入 pi 的 models.json(+默认模型)
   pis off                       取消激活,移除 pis 托管的 provider
@@ -28,7 +29,9 @@ const HELP = `pis — pi provider manager(面向 ccs 用户)
   pis rm|delete|del <name>      删除配置(激活中的禁止删除,先切换)
   pis rename|mv <old> <new>     重命名(激活中的禁止,先切换)
   pis modify <name> <key> <url> 修改非激活配置的 key/url
-  pis import-ccs [--db path] [--dry-run]   从 cc-switch 导入 claude 类供应商
+  pis import-ccs [--codex] [--db path] [--dry-run]
+                                从 cc-switch 导入供应商:默认 claude 类(Anthropic 格式),
+                                --codex 导入 codex 类(OpenAI 格式,自动识别 responses/chat)
   pis restore                   用最近备份恢复 models.json
   pis ping [name]               测试反代连通性(全部或指定,带延迟)
   pis env <name> [--out .env]   导出 ANTHROPIC_* 环境变量(--out 合并写入文件)
@@ -43,11 +46,15 @@ const WIN = process.platform === 'win32';
 function ok(msg) { console.log(chalk.green('√') + ' ' + msg); }
 function info(msg) { console.log('  ' + msg); }
 
+function apiLabel(p) {
+  if (p.api === 'anthropic-messages') return 'anthropic';
+  return p.api === 'openai-responses' ? 'oai-resp' : 'openai';
+}
+
 export function fmtProfile(p, active) {
   const mark = active ? chalk.cyan('*') : ' ';
-  const api = p.api === 'anthropic-messages' ? 'anthropic' : 'openai';
   const name = active ? chalk.cyan(p.name.padEnd(16)) : p.name.padEnd(16);
-  return `${mark} ${name} ${api.padEnd(9)} ${p.baseUrl}  key=${maskSecret(p.apiKey)}  models=[${p.models.join(', ')}]`;
+  return `${mark} ${name} ${apiLabel(p).padEnd(9)} ${p.baseUrl}  key=${maskSecret(p.apiKey)}  models=[${p.models.join(', ')}]`;
 }
 
 export function cmdAdd(name, opts, env, posKey, posUrl) {
@@ -59,6 +66,9 @@ export function cmdAdd(name, opts, env, posKey, posUrl) {
   }, { force: opts.force });
   saveStore(store, env);
   ok(`已保存 profile "${profile.name}"(key=${maskSecret(profile.apiKey)})`);
+  if (profile.api !== 'anthropic-messages' && !/\/v\d+$/.test(profile.baseUrl)) {
+    info('提示:多数 OpenAI 兼容网关的 baseUrl 需以 /v1 结尾(pi 会在其后拼接请求路径)。');
+  }
   info(`激活:pis use ${profile.name}`);
   return 0;
 }
@@ -80,11 +90,10 @@ export function cmdLs(env) {
     const active = n === store.active;
     const mark = active ? chalk.green('✓') : '•';
     const tag = active ? ' ' + chalk.green('(激活)') : '';
-    const api = p.api === 'anthropic-messages' ? 'anthropic' : 'openai';
     console.log(`  ${mark} ${active ? chalk.cyan(n) : n}${tag}`);
     console.log(`    ➤ Base URL: ${p.baseUrl}`);
     console.log(`    ➤ API Key:  ${maskSecret(p.apiKey)}`);
-    console.log(`    ➤ API:      ${api}`);
+    console.log(`    ➤ API:      ${apiLabel(p)}`);
     console.log(`    ➤ Models:   ${p.models.join(', ')}`);
   }
   return 0;
@@ -171,32 +180,45 @@ export function cmdModify(name, key, url, env) {
 export async function cmdImportCcs(opts, env) {
   const dbPath = opts.db ?? join(homedir(), '.cc-switch', 'cc-switch.db');
   if (!existsSync(dbPath)) throw new Error(`找不到 cc-switch 数据库:${dbPath}(--db 指定路径)`);
+  const appType = opts.codex ? 'codex' : 'claude';
+  const mapRow = opts.codex ? mapCodexRow : mapClaudeRow;
   let rows;
   try {
-    rows = await readCcSwitchClaudeProviders(dbPath);
+    rows = await readCcSwitchProviders(dbPath, appType);
   } catch (e) {
     throw new Error(`读取 cc-switch 数据库失败:${e?.message ?? e}。cc-switch 正在运行时可能锁库,请关闭后重试,或复制 db 文件后用 --db 指向副本`);
   }
-  if (rows.length === 0) { console.log('cc-switch 中没有 claude 类供应商。'); return 0; }
+  if (rows.length === 0) { console.log(`cc-switch 中没有 ${appType} 类供应商。`); return 0; }
   const store = loadStore(env);
   let imported = 0;
   let fallbackN = 1;
   for (const row of rows) {
-    const r = mapClaudeRow(row.name, row.settings_config);
+    const r = mapRow(row.name, row.settings_config);
     if (r.skipped) { info(`跳过 "${r.skipped}":${r.reason}`); continue; }
     const label = `${r.profile.name} → ${r.profile.baseUrl} key=${maskSecret(r.profile.apiKey)}` +
       (r.seededDefaults ? '(未配模型,已用默认 claude 模型种子)' : '') +
       (row.is_current ? ' [cc-switch 当前项]' : '');
     if (opts.dryRun) { console.log('将导入: ' + label); continue; }
+    // 跨类型同名保护:codex 导入撞上 claude 类既有配置时加 -oai 后缀,绝不覆盖
+    let profileInput = r.profile;
     try {
-      const p = addProfile(store, r.profile, { force: true });
+      const slug = slugify(profileInput.name);
+      const existing = store.profiles[slug];
+      if (existing && existing.source !== profileInput.source) {
+        let alias = `${slug}-oai`;
+        for (let n = 2; store.profiles[alias] && store.profiles[alias].source !== profileInput.source; n++) alias = `${slug}-oai${n}`;
+        profileInput = { ...profileInput, name: alias };
+      }
+    } catch { /* 中文名等 slug 失败,交给下方 ccs-N 兜底 */ }
+    try {
+      const p = addProfile(store, profileInput, { force: true });
       ok(`导入 ${label}(profile 名:${p.name})`);
       imported++;
     } catch (e) {
       if (/生成合法/.test(String(e?.message))) {
         // 纯中文等无法 slug 化的名字:用 ccs-N 别名兜底导入,而不是丢弃(中文圈 cc-switch 常见命名)
         while (store.profiles[`ccs-${fallbackN}`]) fallbackN++;
-        const p = addProfile(store, { ...r.profile, name: `ccs-${fallbackN}` }, { force: true });
+        const p = addProfile(store, { ...profileInput, name: `ccs-${fallbackN}` }, { force: true });
         ok(`导入 ${label}(中文名不能作 provider id,已用别名 "${p.name}")`);
         imported++;
       } else { info(`跳过 "${row.name}":${e.message}`); }
@@ -361,6 +383,7 @@ export async function run(argv, env = process.env) {
 
   program.command('import-ccs')
     .option('--db <path>').option('--dry-run', undefined, false)
+    .option('--codex', undefined, false)
     .action(guard((opts) => cmdImportCcs(opts, env)));
 
   program.command('restore').action(guard(() => cmdRestore(env)));

@@ -116,6 +116,48 @@ test('import-ccs:纯中文名供应商用 ccs-N 兜底导入而非跳过', async
   assert.match(ls.out, /star\.example\.com/);
 });
 
+test('import-ccs --codex:导入 OpenAI 格式中转(responses 线协议)', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { mkdirSync } = await import('node:fs');
+  const env = freshEnv();
+  mkdirSync(env.PIS_HOME, { recursive: true });
+  const dbPath = join(env.PIS_HOME, 'cc.db');
+  const db = new DatabaseSync(dbPath);
+  db.exec('CREATE TABLE providers (id TEXT, app_type TEXT, name TEXT, settings_config TEXT, is_current BOOLEAN DEFAULT 0, sort_index INTEGER)');
+  const toml = 'model = "gpt-5.6-luna"\n[model_providers.custom]\nwire_api = "responses"\nbase_url = "https://oai.example.com/v1"\n';
+  db.prepare('INSERT INTO providers (id, app_type, name, settings_config, is_current, sort_index) VALUES (?,?,?,?,?,?)')
+    .run('1', 'codex', 'OaiRelay', JSON.stringify({ auth: { OPENAI_API_KEY: 'sk-oai-relay-key01' }, config: toml }), 0, 0);
+  db.close();
+  const r = run(['import-ccs', '--codex', '--db', dbPath], env);
+  assert.equal(r.code, 0, r.out);
+  assert.ok(!r.out.includes('sk-oai-relay-key01'), 'key 脱敏');
+  const show = run(['show', 'oairelay'], env);
+  assert.match(show.out, /"api": "openai-responses"/);
+  assert.match(show.out, /oai\.example\.com\/v1/);
+  assert.match(show.out, /gpt-5\.6-luna/);
+});
+
+test('import-ccs --codex:与 claude 类同名时加 -oai 后缀,不覆盖既有配置', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { mkdirSync } = await import('node:fs');
+  const env = freshEnv();
+  mkdirSync(env.PIS_HOME, { recursive: true });
+  run(['add', 'dup', KEY, 'https://claude-relay.example.com', '--models', 'claude-sonnet-5'], env);
+  const dbPath = join(env.PIS_HOME, 'cc.db');
+  const db = new DatabaseSync(dbPath);
+  db.exec('CREATE TABLE providers (id TEXT, app_type TEXT, name TEXT, settings_config TEXT, is_current BOOLEAN DEFAULT 0, sort_index INTEGER)');
+  const toml = 'model = "gpt-5.6-luna"\n[model_providers.custom]\nwire_api = "responses"\nbase_url = "https://oai.example.com/v1"\n';
+  db.prepare('INSERT INTO providers (id, app_type, name, settings_config, is_current, sort_index) VALUES (?,?,?,?,?,?)')
+    .run('1', 'codex', 'dup', JSON.stringify({ auth: { OPENAI_API_KEY: 'sk-oai-relay-key01' }, config: toml }), 0, 0);
+  db.close();
+  const r = run(['import-ccs', '--codex', '--db', dbPath], env);
+  assert.equal(r.code, 0, r.out);
+  assert.match(run(['show', 'dup'], env).out, /claude-relay\.example\.com/, 'claude 类原配置必须原样保留');
+  const oai = run(['show', 'dup-oai'], env);
+  assert.match(oai.out, /"api": "openai-responses"/);
+  assert.match(oai.out, /oai\.example\.com/);
+});
+
 test('import-ccs 遇到坏库/锁库给出可操作提示', async () => {
   const { writeFileSync, mkdirSync } = await import('node:fs');
   const env = freshEnv();
