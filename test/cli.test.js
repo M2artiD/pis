@@ -81,11 +81,81 @@ test('restore 恢复 models.json', () => {
   assert.ok(models.providers.r1, '应恢复到 r1 版本');
 });
 
-test('show 输出脱敏 key', () => {
+test('show 输出脱敏 key(ccs 星号风格)', () => {
   const env = freshEnv();
   run(['add', 'r1', '--url', 'https://a.example.com', '--key', KEY, '--models', 'm1'], env);
   const r = run(['show', 'r1'], env);
   assert.equal(r.code, 0);
   assert.ok(!r.out.includes(KEY));
-  assert.match(r.out, /sk-t…234/);
+  assert.match(r.out, /sk-t\*{4}234/);
+});
+
+test('ccs 式位置参数 add:pis add <name> <key> <url>', () => {
+  const env = freshEnv();
+  const r = run(['add', 'posrelay', KEY, 'https://pos.example.com', '--models', 'm1'], env);
+  assert.equal(r.code, 0, r.out);
+  assert.ok(!r.out.includes(KEY));
+  const show = run(['show', 'posrelay'], env);
+  assert.match(show.out, /https:\/\/pos\.example\.com/);
+});
+
+test('ccs 式别名:switch/sw 等价 use,status 等价 current', () => {
+  const env = freshEnv();
+  run(['add', 'r1', KEY, 'https://a.example.com', '--models', 'm1'], env);
+  assert.equal(run(['switch', 'r1'], env).code, 0);
+  assert.match(run(['status'], env).out, /r1/);
+  assert.equal(run(['off'], env).code, 0);
+  assert.equal(run(['sw', 'r1'], env).code, 0);
+  assert.match(run(['current'], env).out, /r1/);
+});
+
+test('ccs 原理:激活中的配置禁止删除,提示先切换', () => {
+  const env = freshEnv();
+  run(['add', 'r1', KEY, 'https://a.example.com', '--models', 'm1'], env);
+  run(['use', 'r1'], env);
+  const r = run(['rm', 'r1'], env);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /无法删除当前激活的配置/);
+  assert.match(r.out, /先切换/);
+  // 切走后可删
+  run(['off'], env);
+  assert.equal(run(['rm', 'r1'], env).code, 0);
+});
+
+test('rename/mv:改名;激活中的配置禁止改名', () => {
+  const env = freshEnv();
+  run(['add', 'old-name', KEY, 'https://a.example.com', '--models', 'm1'], env);
+  assert.equal(run(['rename', 'old-name', 'new-name'], env).code, 0);
+  assert.match(run(['ls'], env).out, /new-name/);
+  run(['use', 'new-name'], env);
+  const r = run(['mv', 'new-name', 'x2'], env);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /先切换/);
+});
+
+test('modify:仅允许修改非激活配置(ccs 原理)', () => {
+  const env = freshEnv();
+  run(['add', 'r1', KEY, 'https://a.example.com', '--models', 'm1'], env);
+  run(['add', 'r2', KEY, 'https://b.example.com', '--models', 'm1'], env);
+  run(['use', 'r1'], env);
+  const okMod = run(['modify', 'r2', 'sk-newkeynewkey99', 'https://b2.example.com'], env);
+  assert.equal(okMod.code, 0, okMod.out);
+  assert.match(run(['show', 'r2'], env).out, /https:\/\/b2\.example\.com/);
+  const refuse = run(['modify', 'r1', 'sk-newkeynewkey99', 'https://a2.example.com'], env);
+  assert.equal(refuse.code, 1);
+  assert.match(refuse.out, /先切换/);
+});
+
+test('ls 输出 ccs 版式:当前配置/可用配置/✓(激活)/➤ 明细', () => {
+  const env = freshEnv();
+  run(['add', 'r1', KEY, 'https://a.example.com', '--models', 'm1'], env);
+  run(['add', 'r2', KEY, 'https://b.example.com', '--models', 'm2'], env);
+  run(['use', 'r1'], env);
+  const r = run(['ls'], env);
+  assert.match(r.out, /当前配置/);
+  assert.match(r.out, /可用配置/);
+  assert.match(r.out, /✓ r1.*(激活)/);
+  assert.match(r.out, /• r2/);
+  assert.match(r.out, /➤ Base URL: https:\/\/b\.example\.com/);
+  assert.ok(!r.out.includes(KEY));
 });

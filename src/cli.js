@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { maskSecret } from './mask.js';
-import { loadStore, saveStore, addProfile, removeProfile } from './store.js';
+import { loadStore, saveStore, addProfile, removeProfile, renameProfile } from './store.js';
 import { activateProfile, deactivateAll } from './piconfig.js';
 import { readJson, latestBackup, backupFile } from './jsonfile.js';
 import { piAgentDir, piModelsPath, piSettingsPath, pisBackupDir } from './paths.js';
@@ -14,16 +14,18 @@ import { mapClaudeRow, readCcSwitchClaudeProviders } from './ccswitch.js';
 
 const HELP = `pis — pi provider manager(面向 ccs 用户)
 
-用法:
-  pis                           交互式菜单(终端里直接选反代,类 ccs 体验)
-  pis add <name> --url <baseUrl> --key <apiKey> [--api anthropic|openai]
-                 [--models a,b,c] [--default-model m] [--force]
-  pis ls                        列出所有 profile(* 为当前激活)
-  pis use <name> [--no-default] 激活:写入 pi 的 models.json(+settings 默认模型)
+用法(命令与别名对齐 ccs):
+  pis                           交互式菜单(上下键选反代)
+  pis add <name> <apiKey> <baseUrl>        新增配置(ccs 同款位置参数)
+      也支持 flags:--url --key [--api anthropic|openai] [--models a,b] [--default-model m] [--force]
+  pis ls | list                 列出配置:当前配置 + 可用配置(✓ 激活 / • 未激活)
+  pis use|switch|sw <name> [--no-default]  切换配置:写入 pi 的 models.json(+默认模型)
   pis off                       取消激活,移除 pis 托管的 provider
-  pis current                   显示当前激活状态
-  pis show <name>               查看 profile 详情(key 脱敏)
-  pis rm <name>                 删除 profile(若激活中则先取消)
+  pis current | status          显示当前激活状态
+  pis show <name>               查看配置详情(key 脱敏)
+  pis rm|delete|del <name>      删除配置(激活中的禁止删除,先切换)
+  pis rename|mv <old> <new>     重命名(激活中的禁止,先切换)
+  pis modify <name> <key> <url> 修改非激活配置的 key/url
   pis import-ccs [--db path] [--dry-run]   从 cc-switch 导入 claude 类供应商
   pis restore                   用最近备份恢复 models.json
   pis doctor [--net]            环境体检(只读)
@@ -44,10 +46,10 @@ export function fmtProfile(p, active) {
   return `${mark} ${name} ${api.padEnd(9)} ${p.baseUrl}  key=${maskSecret(p.apiKey)}  models=[${p.models.join(', ')}]`;
 }
 
-export function cmdAdd(name, opts, env) {
+export function cmdAdd(name, opts, env, posKey, posUrl) {
   const store = loadStore(env);
   const profile = addProfile(store, {
-    name, baseUrl: opts.url, apiKey: opts.key, api: opts.api,
+    name, baseUrl: opts.url ?? posUrl, apiKey: opts.key ?? posKey, api: opts.api,
     models: (opts.models ?? 'claude-sonnet-5,claude-opus-4-8,claude-haiku-4-5-20251001').split(',').map((s) => s.trim()),
     defaultModel: opts.defaultModel,
   }, { force: opts.force });
@@ -61,7 +63,26 @@ export function cmdLs(env) {
   const store = loadStore(env);
   const names = Object.keys(store.profiles);
   if (names.length === 0) { console.log('(没有任何 profile,先 pis add 或 pis import-ccs)'); return 0; }
-  for (const n of names.sort()) console.log(fmtProfile(store.profiles[n], n === store.active));
+  console.log('🔄 当前配置:');
+  if (store.active && store.profiles[store.active]) {
+    console.log('  ' + chalk.green('✓') + ' ' + chalk.cyan(store.active) + ' ' + chalk.green('(激活)'));
+  } else {
+    console.log('  (未激活任何配置)');
+  }
+  console.log('');
+  console.log('⚙️ 可用配置:');
+  for (const n of names.sort()) {
+    const p = store.profiles[n];
+    const active = n === store.active;
+    const mark = active ? chalk.green('✓') : '•';
+    const tag = active ? ' ' + chalk.green('(激活)') : '';
+    const api = p.api === 'anthropic-messages' ? 'anthropic' : 'openai';
+    console.log(`  ${mark} ${active ? chalk.cyan(n) : n}${tag}`);
+    console.log(`    ➤ Base URL: ${p.baseUrl}`);
+    console.log(`    ➤ API Key:  ${maskSecret(p.apiKey)}`);
+    console.log(`    ➤ API:      ${api}`);
+    console.log(`    ➤ Models:   ${p.models.join(', ')}`);
+  }
   return 0;
 }
 
@@ -72,9 +93,10 @@ export function cmdUse(name, opts, env) {
   const setDefault = opts.default !== false;
   activateProfile(store, profile, { setDefault, env });
   saveStore(store, env);
-  ok(`已激活 "${name}" → ${piModelsPath(env)}`);
+  console.log(chalk.green('✅ 已切换到配置: ') + chalk.cyan(name));
+  info(`写入:${piModelsPath(env)}`);
   info(`默认模型:${setDefault ? profile.defaultModel : '(未修改)'}`);
-  info('pi 里输入 /model 即可看到(models.json 热重载);新会话自动使用默认模型。');
+  info('ℹ️ 无需重启:pi 内 /model 热加载;新会话自动使用默认模型。');
   return 0;
 }
 
@@ -106,10 +128,37 @@ export function cmdShow(name, env) {
 
 export function cmdRm(name, env) {
   const store = loadStore(env);
-  if (store.active === name) deactivateAll(store, { env });
+  if (store.active === name) {
+    throw new Error(`无法删除当前激活的配置 '${name}',请先切换到其他配置(pis use <其他> 或 pis off)`);
+  }
   removeProfile(store, name);
   saveStore(store, env);
   ok(`已删除 profile "${name}"`);
+  return 0;
+}
+
+export function cmdRename(oldName, newName, env) {
+  const store = loadStore(env);
+  if (store.active === oldName) {
+    throw new Error(`无法重命名当前激活的配置 '${oldName}',请先切换(pis use <其他> 或 pis off)`);
+  }
+  const p = renameProfile(store, oldName, newName);
+  saveStore(store, env);
+  ok(`已重命名 "${oldName}" → "${p.name}"`);
+  return 0;
+}
+
+export function cmdModify(name, key, url, env) {
+  const store = loadStore(env);
+  const p = store.profiles[name];
+  if (!p) throw new Error(`profile "${name}" 不存在`);
+  if (store.active === name) {
+    throw new Error(`无法修改当前激活的配置 '${name}',请先切换(pis use <其他> 或 pis off),改完再切回来`);
+  }
+  p.apiKey = key;
+  p.baseUrl = url;
+  saveStore(store, env);
+  ok(`已修改 "${name}"(key=${maskSecret(key)}, url=${url})`);
   return 0;
 }
 
@@ -218,23 +267,26 @@ export async function run(argv, env = process.env) {
   const program = new Command('pis');
   program.helpOption(false).helpCommand(false).exitOverride();
 
-  program.command('add <name>')
+  program.command('add <name> [apiKey] [baseUrl]')
     .option('--url <baseUrl>').option('--key <apiKey>')
     .option('--api <type>', 'anthropic|openai', 'anthropic')
     .option('--models <ids>').option('--default-model <id>')
     .option('--force', undefined, false)
-    .action(guard((name, opts) => cmdAdd(name, opts, env)));
+    .action(guard((name, posKey, posUrl, opts) => cmdAdd(name, opts, env, posKey, posUrl)));
 
   program.command('ls').alias('list').action(guard(() => cmdLs(env)));
 
   program.command('use <name>')
+    .aliases(['switch', 'sw'])
     .option('--no-default')
     .action(guard((name, opts) => cmdUse(name, opts, env)));
 
   program.command('off').action(guard(() => cmdOff(env)));
-  program.command('current').action(guard(() => cmdCurrent(env)));
+  program.command('current').alias('status').action(guard(() => cmdCurrent(env)));
   program.command('show <name>').action(guard((name) => cmdShow(name, env)));
-  program.command('rm <name>').alias('remove').action(guard((name) => cmdRm(name, env)));
+  program.command('rm <name>').aliases(['delete', 'del', 'remove']).action(guard((name) => cmdRm(name, env)));
+  program.command('rename <old> <new>').alias('mv').action(guard((o, n) => cmdRename(o, n, env)));
+  program.command('modify <name> <apiKey> <baseUrl>').action(guard((n, k, u) => cmdModify(n, k, u, env)));
 
   program.command('import-ccs')
     .option('--db <path>').option('--dry-run', undefined, false)
