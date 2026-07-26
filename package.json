@@ -1,6 +1,6 @@
 {
   "name": "pis",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "pi provider manager for ccs users — 反代一键接入 pi coding agent",
   "type": "module",
   "bin": {
