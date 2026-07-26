@@ -15,6 +15,15 @@ test('renderEnv: 输出 ANTHROPIC 四件套', () => {
   assert.equal(entries.ANTHROPIC_MODEL, 'm1');
 });
 
+test('renderEnv: openai 系 profile 导出 OPENAI_*', () => {
+  const p = { ...PROFILE, api: 'openai-responses' };
+  const entries = renderEnv(p);
+  assert.equal(entries.OPENAI_BASE_URL, 'https://relay.example.com');
+  assert.equal(entries.OPENAI_API_KEY, 'sk-abcdefabcdef');
+  assert.equal(entries.OPENAI_MODEL, 'm1');
+  assert.equal(entries.ANTHROPIC_BASE_URL, undefined);
+});
+
 test('mergeEnv: 替换同名键、保留无关行、追加缺失键', () => {
   const existing = 'FOO=bar\nANTHROPIC_BASE_URL=https://old.example.com\n# comment\n';
   const merged = mergeEnv(existing, { ANTHROPIC_BASE_URL: 'https://new.example.com', ANTHROPIC_API_KEY: 'sk-x' });

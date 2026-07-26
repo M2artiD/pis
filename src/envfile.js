@@ -1,5 +1,14 @@
-// profile → .env 条目(格式与 cc-switch 的 settings_config.env 同族,通用于各类读 ANTHROPIC_* 的工具)
+// profile → .env 条目(格式与 cc-switch 的 settings_config.env 同族)
+// anthropic 系导出 ANTHROPIC_*;openai 系(completions/responses)导出 OPENAI_*
 export function renderEnv(profile) {
+  if (String(profile.api).startsWith('openai')) {
+    const entries = {
+      OPENAI_BASE_URL: profile.baseUrl,
+      OPENAI_API_KEY: profile.apiKey,
+    };
+    if (profile.defaultModel) entries.OPENAI_MODEL = profile.defaultModel;
+    return entries;
+  }
   const entries = {
     ANTHROPIC_BASE_URL: profile.baseUrl,
     ANTHROPIC_AUTH_TOKEN: profile.apiKey,
