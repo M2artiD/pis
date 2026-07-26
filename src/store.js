@@ -33,7 +33,7 @@ export function addProfile(store, input, { force = false } = {}) {
   if (models.length === 0) throw new Error('至少需要一个模型 id(--models)');
   store.profiles[name] = {
     name,
-    api: input.api === 'openai' || input.api === 'openai-completions' ? 'openai-completions' : 'anthropic-messages',
+    api: { openai: 'openai-completions', 'openai-completions': 'openai-completions', 'openai-responses': 'openai-responses' }[input.api] ?? 'anthropic-messages',
     baseUrl,
     apiKey: input.apiKey,
     models,

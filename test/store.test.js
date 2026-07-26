@@ -64,6 +64,16 @@ test('renameProfile: 改名保留内容,重名/不存在报错', () => {
   assert.throws(() => renameProfile(store, 'b', 'a-new'), /已存在/);
 });
 
+test('addProfile: 三种 api 类型映射', () => {
+  const store = { version: 1, profiles: {}, active: null, managedProviders: [] };
+  addProfile(store, { name: 'a1', baseUrl: 'https://x', apiKey: 'k'.repeat(12), models: ['m'] });
+  addProfile(store, { name: 'a2', baseUrl: 'https://x', apiKey: 'k'.repeat(12), models: ['m'], api: 'openai' });
+  addProfile(store, { name: 'a3', baseUrl: 'https://x', apiKey: 'k'.repeat(12), models: ['m'], api: 'openai-responses' });
+  assert.equal(store.profiles.a1.api, 'anthropic-messages');
+  assert.equal(store.profiles.a2.api, 'openai-completions');
+  assert.equal(store.profiles.a3.api, 'openai-responses');
+});
+
 test('removeProfile: 删除并清 active', () => {
   const store = { version: 1, profiles: {}, active: null, managedProviders: [] };
   addProfile(store, { name: 'a', baseUrl: 'https://x', apiKey: 'k'.repeat(12), models: ['m'] });
