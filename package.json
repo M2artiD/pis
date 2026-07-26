@@ -3,8 +3,25 @@
   "version": "0.1.0",
   "description": "pi provider manager for ccs users — 反代一键接入 pi coding agent",
   "type": "module",
-  "bin": { "pis": "bin/pis.js" },
-  "engines": { "node": ">=22" },
-  "scripts": { "test": "node --experimental-sqlite --test" },
-  "license": "MIT"
+  "bin": {
+    "pis": "bin/pis.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --experimental-sqlite --test",
+    "prepare": "husky"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@inquirer/prompts": "^8.5.2",
+    "chalk": "^5.6.2",
+    "commander": "^15.0.0"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.2.1",
+    "@commitlint/config-angular": "^21.2.0",
+    "husky": "^9.1.7"
+  }
 }
