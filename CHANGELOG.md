@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.0] - 2026-07-26
+
+界面与工作原理对齐 ccs(shuiyihan12/ccs):
+
+- **命令面对齐**:`add <name> <key> <url>` 位置参数;别名 `switch`/`sw`(=use)、`delete`/`del`(=rm)、`rename`/`mv`、`status`(=current);新增 `modify <name> <key> <url>`
+- **列表版式对齐**:`🔄 当前配置` + `⚙️ 可用配置`,`✓ (激活)` / `•` 标记,`➤` 明细行(Base URL / API Key / API / Models)
+- **保护机制对齐(工作原理)**:激活中的配置**禁止删除/重命名/修改**,提示先切换(ccs 同款防呆);切换反馈 `✅ 已切换到配置: X`,并提示 pi 特性:无需重启、/model 热加载
+- key 掩码改为 ccs 星号风格(`sk-1****def`,保持前4后3 高遮蔽)
+- 测试 37 个全绿(新增 7 个 ccs 对齐用例)
+
 ## [0.2.0] - 2026-07-26
 
 - **交互式 TUI 菜单**:直接运行 `pis` 进入(@inquirer/prompts),上下键选反代激活、导入 cc-switch、新增 profile(key 输入不回显)、体检;非 TTY 下保持打印帮助

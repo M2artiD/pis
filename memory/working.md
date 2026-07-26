@@ -1,5 +1,13 @@
 # working.md — pis 交接记录
 
+## 2026-07-26 v0.3.0:界面与工作原理对齐 ccs(本条最新)
+
+- 用户目标:界面做得和 ccs 差不多、工作原理与 ccs 一致;强调 git 按 angular 规则 commit。
+- 对齐来源:抓取 shuiyihan12/ccs README 实测规格(命令表、`✓/•/(激活)/➤` 版式、删除/修改保护、`✅ 已切换` 反馈、星号掩码)。
+- 落地:add 位置参数、switch/sw/delete/del/mv/status 别名、rename/modify 命令、激活保护(删/改/重命名先切换)、ccs 版式 ls、`sk-1****def` 掩码。
+- 与 ccs 的有意差异(pi 特性):无需重启(/model 热加载,提示语已说明);bare `pis` 进交互菜单(ccs 是帮助,用户已确认要菜单);备份/restore 为 pis 独有增强。
+- 验证:npm test 37/37(含真实 pi E2E);提交 5 笔 angular 格式全部过 commitlint 钩子。
+
 ## 2026-07-26 v0.2.0:常用包 + Angular commit + TUI(本条最新)
 
 - 用户要求:git 管理用 angular commit;CLI 尽量用常用包;问"类似 gui 吗"→ 答:是交互式 TUI 菜单,非桌面 GUI。

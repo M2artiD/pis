@@ -3,7 +3,7 @@
 一页纸现状(2026-07-26):
 
 - **是什么:** 面向 ccs/cc-switch 用户的 pi coding agent 供应商管理器,反代一键接入。仓库:`C:\Users\qiyan\Desktop\pi\pis`(git main 分支)。
-- **状态:** v0.2.0 完成并全局安装(`pis` 命令可用;无参进入交互 TUI 菜单)。30/30 测试绿(含真实 pi 0.82.1 E2E)。提交规范:Angular commit(commitlint+husky 强制)。
+- **状态:** v0.3.0 完成并全局安装。界面/工作原理对齐 ccs(命令别名、✓/• 列表版式、激活保护、✅ 切换反馈、星号掩码);无参进入交互 TUI。37/37 测试绿(含真实 pi 0.82.1 E2E)。提交规范:Angular commit(commitlint+husky 强制)。
 - **真实数据:** 已从 `~/.cc-switch/cc-switch.db` 导入 5 个 profile(amiya/any/botcf-65/deepseek/flowith)到 `~/.pis/pis.json`;**尚未激活任何一个**(用户自行 `pis use <name>`)。
 - **关键机制:** 托管所有权在 `~/.pis/pis.json` 的 `managedProviders`;写 `models.json`/`settings.json` 前自动备份到 `~/.pis/backups/`;`PI_CODING_AGENT_DIR`/`PIS_HOME` 可重定向(测试沙箱用)。
 - **事实来源:** pi 配置 schema 取自本机安装包 `docs/models.md`/`docs/settings.md`/`dist/config.js`(0.82.1);cc-switch 表结构实测于本机 db。

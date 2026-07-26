@@ -31,15 +31,19 @@ pi
 
 ## 命令一览
 
-| 命令 | 说明 |
+命令与别名对齐 ccs,肌肉记忆直接迁移:
+
+| 命令(别名) | 说明 |
 |---|---|
-| `pis add <name> --url U --key K [--api anthropic\|openai] [--models a,b] [--default-model m] [--force]` | 新建/覆盖 profile |
-| `pis ls` | 列出 profiles(`*` 为激活项,key 全程脱敏) |
-| `pis use <name> [--no-default]` | 激活:写 `models.json`(+`settings.json` 默认模型) |
+| `pis add <name> <key> <url>`(或 `--url/--key` flags) | 新建配置(ccs 同款位置参数;`--force` 覆盖) |
+| `pis ls`(`list`) | `🔄 当前配置` + `⚙️ 可用配置`,`✓ (激活)`/`•` 标记,`➤` 明细,key 脱敏 |
+| `pis use <name>`(`switch`/`sw`,`--no-default`) | 切换:写 `models.json`(+默认模型),`✅ 已切换`,**无需重启** |
 | `pis off` | 取消激活,移除全部 pis 托管条目 |
-| `pis current` | 当前激活状态(并核对是否真实落盘) |
+| `pis current`(`status`) | 当前激活状态(并核对是否真实落盘) |
 | `pis show <name>` | 查看详情(key 脱敏) |
-| `pis rm <name>` | 删除 profile(激活中则先取消) |
+| `pis rm <name>`(`delete`/`del`) | 删除配置;**激活中的禁止删除,先切换**(ccs 同款保护) |
+| `pis rename <old> <new>`(`mv`) | 重命名;激活中的禁止 |
+| `pis modify <name> <key> <url>` | 修改非激活配置的 key/url(ccs 同款限制) |
 | `pis import-ccs [--db path] [--dry-run]` | 从 cc-switch SQLite 导入 claude 类供应商 |
 | `pis restore` | 用最近备份回滚 `models.json` |
 | `pis doctor [--net]` | 只读体检:pi/配置/fd/rg/(可选)反代连通性 |
