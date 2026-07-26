@@ -5,6 +5,6 @@
   "type": "module",
   "bin": { "pis": "bin/pis.js" },
   "engines": { "node": ">=22" },
-  "scripts": { "test": "node --experimental-sqlite --test test/" },
+  "scripts": { "test": "node --experimental-sqlite --test" },
   "license": "MIT"
 }
