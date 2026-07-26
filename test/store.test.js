@@ -1,0 +1,53 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pisStorePath, piModelsPath } from '../src/paths.js';
+import { loadStore, saveStore, addProfile, removeProfile, slugify } from '../src/store.js';
+
+const envFor = (d) => ({ PIS_HOME: join(d, '.pis'), PI_CODING_AGENT_DIR: join(d, 'agent') });
+const dir = () => mkdtempSync(join(tmpdir(), 'pis-store-'));
+
+test('paths: env 覆盖生效', () => {
+  const env = envFor('X:/base');
+  assert.equal(pisStorePath(env), join('X:/base', '.pis', 'pis.json'));
+  assert.equal(piModelsPath(env), join('X:/base', 'agent', 'models.json'));
+});
+
+test('slugify: 中文/空格/非法字符', () => {
+  assert.equal(slugify('My Relay 01'), 'my-relay-01');
+  assert.throws(() => slugify('中文名')); // 纯非 ASCII → 空 slug → 报错
+});
+
+test('store 往返:load 空 → add → save → load', () => {
+  const env = envFor(dir());
+  const store = loadStore(env);
+  assert.deepEqual(store.profiles, {});
+  addProfile(store, { name: 'Amiya', baseUrl: 'https://r.example.com', apiKey: 'sk-1234567890ab', models: ['m1', 'm2'] });
+  saveStore(store, env);
+  const again = loadStore(env);
+  assert.equal(again.profiles.amiya.api, 'anthropic-messages');
+  assert.equal(again.profiles.amiya.defaultModel, 'm1');
+});
+
+test('addProfile: 校验与覆盖', () => {
+  const store = { version: 1, profiles: {}, active: null, managedProviders: [] };
+  assert.throws(() => addProfile(store, { name: 'a', apiKey: 'k'.repeat(12), models: ['m'] }), /baseUrl/);
+  assert.throws(() => addProfile(store, { name: 'a', baseUrl: 'https://x', models: ['m'] }), /apiKey/);
+  assert.throws(() => addProfile(store, { name: 'a', baseUrl: 'https://x', apiKey: 'k'.repeat(12), models: [] }), /模型/);
+  addProfile(store, { name: 'a', baseUrl: 'https://x', apiKey: 'k'.repeat(12), models: ['m'] });
+  assert.throws(() => addProfile(store, { name: 'a', baseUrl: 'https://y', apiKey: 'k'.repeat(12), models: ['m'] }), /--force/);
+  addProfile(store, { name: 'a', baseUrl: 'https://y', apiKey: 'k'.repeat(12), models: ['m'], api: 'openai' }, { force: true });
+  assert.equal(store.profiles.a.api, 'openai-completions');
+  assert.equal(store.profiles.a.baseUrl, 'https://y');
+});
+
+test('removeProfile: 删除并清 active', () => {
+  const store = { version: 1, profiles: {}, active: null, managedProviders: [] };
+  addProfile(store, { name: 'a', baseUrl: 'https://x', apiKey: 'k'.repeat(12), models: ['m'] });
+  store.active = 'a';
+  removeProfile(store, 'a');
+  assert.equal(store.active, null);
+  assert.throws(() => removeProfile(store, 'nope'), /不存在/);
+});
