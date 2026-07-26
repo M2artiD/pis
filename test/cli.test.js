@@ -21,6 +21,12 @@ function freshEnv() {
   return { PIS_HOME: join(d, '.pis'), PI_CODING_AGENT_DIR: join(d, 'agent') };
 }
 
+test('无参数 + 非 TTY:打印帮助并退出 1(不进入交互)', () => {
+  const r = run([], freshEnv());
+  assert.equal(r.code, 1);
+  assert.match(r.out, /用法/);
+});
+
 test('help 与未知命令', () => {
   const env = freshEnv();
   const help = run(['help'], env);

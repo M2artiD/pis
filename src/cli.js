@@ -1,4 +1,5 @@
-import { parseArgs } from 'node:util';
+import { Command } from 'commander';
+import chalk from 'chalk';
 import { spawnSync } from 'node:child_process';
 import { existsSync, copyFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -14,6 +15,7 @@ import { mapClaudeRow, readCcSwitchClaudeProviders } from './ccswitch.js';
 const HELP = `pis — pi provider manager(面向 ccs 用户)
 
 用法:
+  pis                           交互式菜单(终端里直接选反代,类 ccs 体验)
   pis add <name> --url <baseUrl> --key <apiKey> [--api anthropic|openai]
                  [--models a,b,c] [--default-model m] [--force]
   pis ls                        列出所有 profile(* 为当前激活)
@@ -32,35 +34,30 @@ const HELP = `pis — pi provider manager(面向 ccs 用户)
 
 const WIN = process.platform === 'win32';
 
-function ok(msg) { console.log('√ ' + msg); }
+function ok(msg) { console.log(chalk.green('√') + ' ' + msg); }
 function info(msg) { console.log('  ' + msg); }
 
-function fmtProfile(p, active) {
-  const mark = active ? '*' : ' ';
+export function fmtProfile(p, active) {
+  const mark = active ? chalk.cyan('*') : ' ';
   const api = p.api === 'anthropic-messages' ? 'anthropic' : 'openai';
-  return `${mark} ${p.name.padEnd(16)} ${api.padEnd(9)} ${p.baseUrl}  key=${maskSecret(p.apiKey)}  models=[${p.models.join(', ')}]`;
+  const name = active ? chalk.cyan(p.name.padEnd(16)) : p.name.padEnd(16);
+  return `${mark} ${name} ${api.padEnd(9)} ${p.baseUrl}  key=${maskSecret(p.apiKey)}  models=[${p.models.join(', ')}]`;
 }
 
-function cmdAdd(argv, env) {
-  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    url: { type: 'string' }, key: { type: 'string' }, api: { type: 'string', default: 'anthropic' },
-    models: { type: 'string' }, 'default-model': { type: 'string' }, force: { type: 'boolean', default: false },
-  }});
-  const name = positionals[0];
-  if (!name) throw new Error('用法:pis add <name> --url <baseUrl> --key <apiKey> [--models a,b]');
+export function cmdAdd(name, opts, env) {
   const store = loadStore(env);
   const profile = addProfile(store, {
-    name, baseUrl: values.url, apiKey: values.key, api: values.api,
-    models: (values.models ?? 'claude-sonnet-5,claude-opus-4-8,claude-haiku-4-5-20251001').split(',').map((s) => s.trim()),
-    defaultModel: values['default-model'],
-  }, { force: values.force });
+    name, baseUrl: opts.url, apiKey: opts.key, api: opts.api,
+    models: (opts.models ?? 'claude-sonnet-5,claude-opus-4-8,claude-haiku-4-5-20251001').split(',').map((s) => s.trim()),
+    defaultModel: opts.defaultModel,
+  }, { force: opts.force });
   saveStore(store, env);
   ok(`已保存 profile "${profile.name}"(key=${maskSecret(profile.apiKey)})`);
   info(`激活:pis use ${profile.name}`);
   return 0;
 }
 
-function cmdLs(env) {
+export function cmdLs(env) {
   const store = loadStore(env);
   const names = Object.keys(store.profiles);
   if (names.length === 0) { console.log('(没有任何 profile,先 pis add 或 pis import-ccs)'); return 0; }
@@ -68,23 +65,20 @@ function cmdLs(env) {
   return 0;
 }
 
-function cmdUse(argv, env) {
-  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    'no-default': { type: 'boolean', default: false },
-  }});
-  const name = positionals[0];
+export function cmdUse(name, opts, env) {
   const store = loadStore(env);
   const profile = store.profiles[name];
   if (!profile) throw new Error(`profile "${name ?? ''}" 不存在,pis ls 查看`);
-  activateProfile(store, profile, { setDefault: !values['no-default'], env });
+  const setDefault = opts.default !== false;
+  activateProfile(store, profile, { setDefault, env });
   saveStore(store, env);
   ok(`已激活 "${name}" → ${piModelsPath(env)}`);
-  info(`默认模型:${values['no-default'] ? '(未修改)' : profile.defaultModel}`);
+  info(`默认模型:${setDefault ? profile.defaultModel : '(未修改)'}`);
   info('pi 里输入 /model 即可看到(models.json 热重载);新会话自动使用默认模型。');
   return 0;
 }
 
-function cmdOff(env) {
+export function cmdOff(env) {
   const store = loadStore(env);
   if (store.managedProviders.length === 0) { console.log('当前没有 pis 托管的 provider。'); return 0; }
   deactivateAll(store, { env });
@@ -93,7 +87,7 @@ function cmdOff(env) {
   return 0;
 }
 
-function cmdCurrent(env) {
+export function cmdCurrent(env) {
   const store = loadStore(env);
   if (!store.active) { console.log('(未激活任何 profile)'); return 0; }
   const models = readJson(piModelsPath(env), {});
@@ -102,8 +96,7 @@ function cmdCurrent(env) {
   return applied ? 0 : 1;
 }
 
-function cmdShow(argv, env) {
-  const name = argv[0];
+export function cmdShow(name, env) {
   const store = loadStore(env);
   const p = store.profiles[name];
   if (!p) throw new Error(`profile "${name ?? ''}" 不存在`);
@@ -111,8 +104,7 @@ function cmdShow(argv, env) {
   return 0;
 }
 
-function cmdRm(argv, env) {
-  const name = argv[0];
+export function cmdRm(name, env) {
   const store = loadStore(env);
   if (store.active === name) deactivateAll(store, { env });
   removeProfile(store, name);
@@ -121,11 +113,8 @@ function cmdRm(argv, env) {
   return 0;
 }
 
-async function cmdImportCcs(argv, env) {
-  const { values } = parseArgs({ args: argv, options: {
-    db: { type: 'string' }, 'dry-run': { type: 'boolean', default: false },
-  }});
-  const dbPath = values.db ?? join(homedir(), '.cc-switch', 'cc-switch.db');
+export async function cmdImportCcs(opts, env) {
+  const dbPath = opts.db ?? join(homedir(), '.cc-switch', 'cc-switch.db');
   if (!existsSync(dbPath)) throw new Error(`找不到 cc-switch 数据库:${dbPath}(--db 指定路径)`);
   const rows = await readCcSwitchClaudeProviders(dbPath);
   if (rows.length === 0) { console.log('cc-switch 中没有 claude 类供应商。'); return 0; }
@@ -137,21 +126,21 @@ async function cmdImportCcs(argv, env) {
     const label = `${r.profile.name} → ${r.profile.baseUrl} key=${maskSecret(r.profile.apiKey)}` +
       (r.seededDefaults ? '(未配模型,已用默认 claude 模型种子)' : '') +
       (row.is_current ? ' [cc-switch 当前项]' : '');
-    if (values['dry-run']) { console.log('将导入: ' + label); continue; }
+    if (opts.dryRun) { console.log('将导入: ' + label); continue; }
     try {
       const p = addProfile(store, r.profile, { force: true });
       ok(`导入 ${label}(profile 名:${p.name})`);
       imported++;
     } catch (e) { info(`跳过 "${row.name}":${e.message}`); }
   }
-  if (!values['dry-run']) {
+  if (!opts.dryRun) {
     saveStore(store, env);
     console.log(`\n共导入 ${imported} 个 profile。激活:pis use <name>`);
   }
   return 0;
 }
 
-function cmdRestore(env) {
+export function cmdRestore(env) {
   const backup = latestBackup(pisBackupDir(env), 'models.json');
   if (!backup) throw new Error('没有可用的 models.json 备份');
   backupFile(piModelsPath(env), pisBackupDir(env)); // 恢复前先备份当前状态
@@ -161,11 +150,10 @@ function cmdRestore(env) {
   return 0;
 }
 
-async function cmdDoctor(argv, env) {
-  const { values } = parseArgs({ args: argv, options: { net: { type: 'boolean', default: false } } });
+export async function cmdDoctor(opts, env) {
   let bad = 0;
   const check = (label, pass, hint) => {
-    console.log(`${pass ? '√' : '✗'} ${label}${pass || !hint ? '' : ' — ' + hint}`);
+    console.log(`${pass ? chalk.green('√') : chalk.red('✗')} ${label}${pass || !hint ? '' : ' — ' + hint}`);
     if (!pass) bad++;
   };
   const pi = spawnSync('pi', ['--version'], { encoding: 'utf8', shell: WIN });
@@ -191,7 +179,7 @@ async function cmdDoctor(argv, env) {
     const onPath = spawnSync(tool, ['--version'], { encoding: 'utf8', shell: WIN }).status === 0;
     check(`${tool} 可用`, existsSync(local) || onPath, 'pi 启动时会尝试下载;或手动放入 ~/.pi/agent/bin');
   }
-  if (values.net && store.active) {
+  if (opts.net && store.active) {
     const p = store.profiles[store.active];
     try {
       const res = await fetch(p.baseUrl, { method: 'HEAD', signal: AbortSignal.timeout(5000) });
@@ -202,34 +190,68 @@ async function cmdDoctor(argv, env) {
   return bad === 0 ? 0 : 1;
 }
 
+function pkgVersion() {
+  const pkg = readJson(fileURLToPath(new URL('../package.json', import.meta.url)), {});
+  return pkg.version ?? 'unknown';
+}
+
 export async function run(argv, env = process.env) {
-  const [cmd, ...rest] = argv;
-  try {
-    switch (cmd) {
-      case 'add': return cmdAdd(rest, env);
-      case 'ls': case 'list': return cmdLs(env);
-      case 'use': return cmdUse(rest, env);
-      case 'off': return cmdOff(env);
-      case 'current': return cmdCurrent(env);
-      case 'show': return cmdShow(rest, env);
-      case 'rm': case 'remove': return cmdRm(rest, env);
-      case 'import-ccs': return await cmdImportCcs(rest, env);
-      case 'restore': return cmdRestore(env);
-      case 'doctor': return await cmdDoctor(rest, env);
-      case 'version': case '-v': case '--version': {
-        const pkg = readJson(fileURLToPath(new URL('../package.json', import.meta.url)), {});
-        console.log(pkg.version ?? 'unknown');
-        return 0;
-      }
-      case undefined: case 'help': case '-h': case '--help':
-        console.log(HELP);
-        return cmd === undefined ? 1 : 0;
-      default:
-        console.error(`✗ 未知命令 "${cmd}",pis help 查看用法`);
-        return 1;
+  // 特例通道:保持既有行为(中文帮助、version 词命令、无参交互)
+  const first = argv[0];
+  if (first === undefined) {
+    if (process.stdout.isTTY && process.stdin.isTTY) {
+      const { interactiveHome } = await import('./interactive.js');
+      return interactiveHome(env);
     }
-  } catch (e) {
-    console.error('✗ ' + (e?.message ?? e));
+    console.log(HELP);
     return 1;
   }
+  if (first === 'help' || first === '-h' || first === '--help') { console.log(HELP); return 0; }
+  if (first === 'version' || first === '-v' || first === '--version') { console.log(pkgVersion()); return 0; }
+
+  let code = 0;
+  const guard = (fn) => async (...args) => {
+    try { code = (await fn(...args)) ?? 0; }
+    catch (e) { console.error(chalk.red('✗') + ' ' + (e?.message ?? e)); code = 1; }
+  };
+
+  const program = new Command('pis');
+  program.helpOption(false).helpCommand(false).exitOverride();
+
+  program.command('add <name>')
+    .option('--url <baseUrl>').option('--key <apiKey>')
+    .option('--api <type>', 'anthropic|openai', 'anthropic')
+    .option('--models <ids>').option('--default-model <id>')
+    .option('--force', undefined, false)
+    .action(guard((name, opts) => cmdAdd(name, opts, env)));
+
+  program.command('ls').alias('list').action(guard(() => cmdLs(env)));
+
+  program.command('use <name>')
+    .option('--no-default')
+    .action(guard((name, opts) => cmdUse(name, opts, env)));
+
+  program.command('off').action(guard(() => cmdOff(env)));
+  program.command('current').action(guard(() => cmdCurrent(env)));
+  program.command('show <name>').action(guard((name) => cmdShow(name, env)));
+  program.command('rm <name>').alias('remove').action(guard((name) => cmdRm(name, env)));
+
+  program.command('import-ccs')
+    .option('--db <path>').option('--dry-run', undefined, false)
+    .action(guard((opts) => cmdImportCcs(opts, env)));
+
+  program.command('restore').action(guard(() => cmdRestore(env)));
+
+  program.command('doctor')
+    .option('--net', undefined, false)
+    .action(guard((opts) => cmdDoctor(opts, env)));
+
+  try {
+    await program.parseAsync(argv, { from: 'user' });
+  } catch (e) {
+    // commander 自身错误(未知命令/缺参等):信息已输出到 stderr
+    if (e?.code === 'commander.unknownCommand') console.error('✗ pis help 查看用法');
+    return typeof e?.exitCode === 'number' && e.exitCode !== 0 ? 1 : 1;
+  }
+  return code;
 }
