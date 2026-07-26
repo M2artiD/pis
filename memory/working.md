@@ -1,5 +1,14 @@
 # working.md — pis 交接记录
 
+## 2026-07-26 v1.0.1:ccs-issue 驱动的部署审计(本条最新)
+
+- 方法:拉 shuiyihan12/ccs、Cupnfish(几乎无 issue)与 cc-switch 最近 100 条 issue/PR 提炼坑类 → 用 dist/pis.exe 在全新沙箱走全生命周期 + 定向探针 → 实证 → TDD 修复 → exe 复验。
+- 实证并修复:①尾斜杠透传(A2 探针,#5758 类)→ normalizeBaseUrl 三处(add/modify/激活兜底);②restore 状态失同步产生孤儿条目(A3 探针,#5757 类)→ 恢复后 managedProviders/active 以文件为准;③坏库/锁库报错加可操作提示(#5745 类)。
+- 审计通过:合并式写入保留用户顶层键与手写 provider(A5,#5783/#5770 类)、空 key 校验(#5763)、激活保护、逐条掩码(#5743)。
+- 已知边界(未改):ping 可达≠可用(#5747 类,已在 README 标注);GBK 老终端 emoji 可能乱码(未处理,等真实反馈)。
+- 数据副作用:重跑 import-ccs 洗掉了 amiya 存量尾斜杠;workspace .env 已刷新为无斜杠 BASE_URL。
+- 教训(已写进探针脚本习惯):bash 探针里 node -e 别用含反斜杠正则的内联串(转义地狱),路径走 process.argv;exe 用绝对路径(shell cwd 会被重置)。
+
 ## 2026-07-26 v1.0.0:env 导出 + 里程碑收官(本条最新)
 
 - 用户插入需求:把"这个中转"(=amiya,上文推荐项)的 api/endpoint 注入 .env → 实现为通用命令 `pis env <name> [--out]`(src/envfile.js:renderEnv/mergeEnv 纯函数,合并保留无关键、替换去重、备份+原子写、--out 模式 stdout 脱敏)。
