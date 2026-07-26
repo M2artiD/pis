@@ -9,6 +9,23 @@
   "engines": {
     "node": ">=22"
   },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "pi",
+    "pi-coding-agent",
+    "provider-manager",
+    "cc-switch",
+    "ccs",
+    "relay",
+    "anthropic",
+    "openai"
+  ],
   "scripts": {
     "test": "node --experimental-sqlite --test",
     "build:exe": "node scripts/build-exe.mjs",
