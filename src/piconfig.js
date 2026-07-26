@@ -1,12 +1,13 @@
 import { backupFile, readJson, writeJsonAtomic } from './jsonfile.js';
 import { piModelsPath, piSettingsPath, pisBackupDir } from './paths.js';
+import { normalizeBaseUrl } from './store.js';
 
 // claude 系模型的标准上下文窗口;openai 兼容端点差异大,留给 pi 默认值(128k)
 const ANTHROPIC_CONTEXT_WINDOW = 200000;
 
 export function buildProviderEntry(profile) {
   return {
-    baseUrl: profile.baseUrl,
+    baseUrl: normalizeBaseUrl(profile.baseUrl), // 兜底规范化,覆盖修复前存量数据
     api: profile.api,
     apiKey: profile.apiKey,
     models: profile.models.map((id) => ({

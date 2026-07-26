@@ -43,6 +43,13 @@ test('addProfile: 校验与覆盖', () => {
   assert.equal(store.profiles.a.baseUrl, 'https://y');
 });
 
+test('addProfile: baseUrl 尾斜杠规范化(防双斜杠请求)', () => {
+  const store = { version: 1, profiles: {}, active: null, managedProviders: [] };
+  addProfile(store, { name: 's', baseUrl: 'https://x.example.com///', apiKey: 'k'.repeat(12), models: ['m'] });
+  assert.equal(store.profiles.s.baseUrl, 'https://x.example.com');
+  assert.throws(() => addProfile(store, { name: 's2', baseUrl: '///', apiKey: 'k'.repeat(12), models: ['m'] }), /baseUrl/);
+});
+
 test('renameProfile: 改名保留内容,重名/不存在报错', () => {
   const store = { version: 1, profiles: {}, active: null, managedProviders: [] };
   addProfile(store, { name: 'a', baseUrl: 'https://x', apiKey: 'k'.repeat(12), models: ['m'] });

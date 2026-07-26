@@ -22,6 +22,11 @@ test('buildProviderEntry: anthropic 带 200k contextWindow,openai 不带', () =>
   assert.equal(o.models[0].contextWindow, undefined);
 });
 
+test('buildProviderEntry: 旧数据带尾斜杠也被规范化', () => {
+  const e = buildProviderEntry({ ...PROFILE, baseUrl: 'https://r.example.com/' });
+  assert.equal(e.baseUrl, 'https://r.example.com');
+});
+
 test('applyProvider: 清旧托管、保留用户手写、同名未托管报错', () => {
   const existing = { providers: { mine: { baseUrl: 'https://keep.me' }, oldpis: { baseUrl: 'https://old' } } };
   const next = applyProvider(existing, ['oldpis'], PROFILE);

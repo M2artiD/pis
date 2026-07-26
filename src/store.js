@@ -12,6 +12,11 @@ export function saveStore(store, env = process.env) {
   writeJsonAtomic(pisStorePath(env), store);
 }
 
+// 尾斜杠规范化:反代 baseUrl 带 "/" 会造成双斜杠请求路径(cc-switch #5758 同类问题)
+export function normalizeBaseUrl(url) {
+  return String(url ?? '').replace(/\/+$/, '');
+}
+
 export function slugify(name) {
   const slug = String(name).toLowerCase().trim().replace(/\s+/g, '-').replace(/[^a-z0-9_-]/g, '');
   if (!slug) throw new Error(`无法从 "${name}" 生成合法的 provider 名称(需含字母/数字)`);
@@ -21,14 +26,15 @@ export function slugify(name) {
 export function addProfile(store, input, { force = false } = {}) {
   const name = slugify(input.name);
   if (store.profiles[name] && !force) throw new Error(`profile "${name}" 已存在,使用 --force 覆盖`);
-  if (!input.baseUrl) throw new Error('缺少 baseUrl(--url)');
+  const baseUrl = normalizeBaseUrl(input.baseUrl);
+  if (!baseUrl) throw new Error('缺少 baseUrl(--url)');
   if (!input.apiKey) throw new Error('缺少 apiKey(--key)');
   const models = [...new Set((input.models ?? []).filter(Boolean))];
   if (models.length === 0) throw new Error('至少需要一个模型 id(--models)');
   store.profiles[name] = {
     name,
     api: input.api === 'openai' || input.api === 'openai-completions' ? 'openai-completions' : 'anthropic-messages',
-    baseUrl: input.baseUrl,
+    baseUrl,
     apiKey: input.apiKey,
     models,
     defaultModel: input.defaultModel && models.includes(input.defaultModel) ? input.defaultModel : models[0],
