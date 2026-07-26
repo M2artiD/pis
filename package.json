@@ -1,0 +1,10 @@
+{
+  "name": "pis",
+  "version": "0.1.0",
+  "description": "pi provider manager for ccs users — 反代一键接入 pi coding agent",
+  "type": "module",
+  "bin": { "pis": "bin/pis.js" },
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --experimental-sqlite --test test/" },
+  "license": "MIT"
+}
