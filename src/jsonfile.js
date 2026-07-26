@@ -23,7 +23,8 @@ export function backupFile(file, backupDir) {
   if (!existsSync(file)) return null;
   mkdirSync(backupDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const dest = join(backupDir, `${basename(file)}.${stamp}-${String(backupSeq++).padStart(3, '0')}.bak`);
+  // pid 保证跨进程同一秒不碰撞(否则第二个备份会静默覆盖第一个,restore 丢一代快照)
+  const dest = join(backupDir, `${basename(file)}.${stamp}-${process.pid}-${String(backupSeq++).padStart(3, '0')}.bak`);
   copyFileSync(file, dest);
   const siblings = readdirSync(backupDir).filter((n) => n.startsWith(basename(file) + '.')).sort();
   for (const old of siblings.slice(0, Math.max(0, siblings.length - KEEP_BACKUPS))) {

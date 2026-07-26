@@ -28,6 +28,17 @@ test('writeJsonAtomic: 自动建父目录,无残留 tmp 文件', () => {
   assert.deepEqual(readdirSync(join(d, 'deep')).filter((n) => n.includes('.tmp-')), []);
 });
 
+test('backupFile: 备份名含 pid,跨进程同秒不碰撞(防静默覆盖)', () => {
+  const d = dir();
+  const f = join(d, 'w.json');
+  writeFileSync(f, '{}');
+  const dest = backupFile(f, join(d, 'b'));
+  assert.ok(dest.includes(`-${process.pid}-`), `备份名应含 pid,实际:${dest}`);
+  writeFileSync(f, '{"v":2}');
+  const dest2 = backupFile(f, join(d, 'b'));
+  assert.notEqual(dest, dest2, '同进程同秒连续备份不得同名');
+});
+
 test('backupFile + latestBackup: 备份可找回,轮转上限 20', () => {
   const d = dir();
   const f = join(d, 'z.json');
