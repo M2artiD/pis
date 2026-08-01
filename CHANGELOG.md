@@ -13,6 +13,7 @@
 - 接入 `@qiyan/pi-workflow` 0.2.0:完整共享技能根、任务/并发/超时限制、三轮 checkpoint 和阶段同步契约
 - 本机真实验证两个 GPT 模型的推理、PNG 视觉和跨 provider 父/子 Agent 链;DeepSeek `/models` 200、completion 402,按用户要求保留当前 key
 - 测试 82 个:78 pass / 4 个 POSIX 权限测试在 Windows skip
+- 完成三阶段迁移审计:`pis npm audit` 0;`pi-workflow` 17/17 + typecheck + UTF-8 + RPC + skill validator;项目 metadata、私有 store、live Pi 三方一致
 
 ## [1.2.0] - 2026-07-26
 

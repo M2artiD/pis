@@ -1,5 +1,14 @@
 # working.md — pis 交接记录
 
+## 2026-08-01 阶段 3:迁移完成审计
+
+- 阶段 2 Git 已同步:`pis` 为 `d820036`(`feat(config): record live model capabilities`),共享 skill 为 `aeea811`(`docs(skill): define provider migration boundary`)。
+- Fresh 回归:`pis` 82 tests → 78 pass / 0 fail / 4 Windows skip,`npm audit` 0;`pi-workflow` 17/17、TypeScript、UTF-8、RPC smoke(32 commands/resources,risk gate 126)、标准 skill validator 全过。
+- Live completion audit:三个 profile 的项目 metadata → 私有 store → Pi live 配置三方一致,key 仅做 equality 验证且全部保留;`pis current` 确认三 provider 完整挂载。
+- Git 审计:`pis` 在阶段 2 后 clean;`.agent` 仅保留用户原有 `ascend-s9-contest`/`karpathy` 修改,本迁移未暂存或覆盖它们。各阶段 staged diff 均通过 `diff --check` 和 secret-shaped 新增行扫描。
+- 迁移结论:memory、CHANGELOG、控制 skill 与 Git 已按三个阶段同步;Pi/Codex/CC 共享技能、多 provider、多 Agent、checkpoint、风险门禁和 capability 配置均已实际验证。
+- 唯一未闭合项是上游 Pi 0.83.0 的 1 high/0 critical glob DoS 与 DeepSeek 账户余额 402;两者不属于本地迁移数据不一致。
+
 ## 2026-08-01 阶段 2:live capability 与真实多 Agent 验证
 
 - 阶段 1 Git 已同步:`pis` 为 `290346f`(`feat(providers): add multi-model stack workflow`),共享 `.agent/pi-workflow` 为 `01df3eb`(`feat(pi): add bounded shared workflow`);两个仓库均未带入其他用户修改或凭据。
