@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { mapClaudeRow, mapCodexRow, readCcSwitchClaudeProviders, readCcSwitchProviders, DEFAULT_CLAUDE_MODELS } from '../src/ccswitch.js';
+import { mapClaudeRow, mapCodexRow, preferCurrentProviderRows, readCcSwitchClaudeProviders, readCcSwitchProviders, DEFAULT_CLAUDE_MODELS } from '../src/ccswitch.js';
 
 test('mapClaudeRow: 完整 env → profile', () => {
   const cfg = JSON.stringify({ env: {
@@ -73,6 +73,14 @@ test('readCcSwitchProviders: 按 app_type 读取', async () => {
   const codex = await readCcSwitchProviders(dbPath, 'codex');
   assert.equal(codex.length, 1);
   assert.equal(codex[0].name, 'X1');
+});
+
+test('preferCurrentProviderRows:同名记录稳定优先 is_current,不依赖 SQL 顺序', () => {
+  const stale = { name: 'xixiapi.cc', settings_config: 'stale', is_current: 0 };
+  const current = { name: 'xixiapi.cc', settings_config: 'current', is_current: 1 };
+  const other = { name: 'other', settings_config: 'other', is_current: 0 };
+  assert.deepEqual(preferCurrentProviderRows([current, stale, other]), [current, other]);
+  assert.deepEqual(preferCurrentProviderRows([stale, current, other]), [current, other]);
 });
 
 test('readCcSwitchClaudeProviders: 从夹具 db 读取 claude 行', async () => {

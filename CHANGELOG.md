@@ -11,9 +11,12 @@
 - `pis add --model-metadata <json|@file>` 写入新 profile 能力;`pis metadata <name> <json|@file>` 无需再次传 key 即可更新存量或活动 stack
 - `.pi/model-metadata/` 保存不含凭据的可复现 capability 配置;live 迁移会校验 store/live key 一致而不输出值
 - 接入 `@qiyan/pi-workflow` 0.2.0:完整共享技能根、任务/并发/超时限制、三轮 checkpoint 和阶段同步契约
-- 本机真实验证两个 GPT 模型的推理、PNG 视觉和跨 provider 父/子 Agent 链;DeepSeek `/models` 200、completion 402,按用户要求保留当前 key
-- 测试 82 个:78 pass / 4 个 POSIX 权限测试在 Windows skip
-- 完成三阶段迁移审计:`pis npm audit` 0;`pi-workflow` 17/17 + typecheck + UTF-8 + RPC + skill validator;项目 metadata、私有 store、live Pi 三方一致
+- `import-ccs` 对同一 app type 的同名 SQLite 记录明确优先 `is_current=1`,不再依赖 `sort_index` 或 SQL 返回顺序
+- 新增无凭据的 `xixiapi/gpt-5.6-sol` capability metadata;四 provider stack 的项目 metadata、私有 store 与 live Pi 三方一致
+- 本机真实验证三个 GPT profile(两个模型 ID)的推理、PNG 视觉和跨 provider 父/子 Agent 链;DeepSeek `/models` 200、completion 402,按用户要求保留当前 key
+- `@qiyan/pi-workflow` 五个 bundled Agent 统一路由到 `xixiapi/gpt-5.6-sol`;delegated checks 后必须由主 Agent亲自复核 diff、测试与 live 状态再 recap
+- 测试 84 个:80 pass / 4 个 POSIX 权限测试在 Windows skip
+- 完成四阶段迁移审计:`pis npm audit` 0;`pi-workflow` 17/17 + typecheck + UTF-8 + RPC + skill validator;项目 metadata、私有 store、live Pi 三方一致
 
 ## [1.2.0] - 2026-07-26
 

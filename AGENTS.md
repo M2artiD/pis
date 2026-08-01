@@ -18,3 +18,5 @@ Before claiming completion, run fresh tests and inspect the final diff. Update `
 ## Phase Synchronization
 
 At every phase boundary, update `memory/working.md`, `CHANGELOG.md`, and the controlling shared skill when its reusable contract changed. Then inspect and secret-scan the scoped Git diff before creating the phase commit. Never carry stale phase claims into the next phase.
+
+After delegated review and verification, the primary agent must personally re-read the scoped diff, fresh test evidence, and live state before giving a phase recap.

@@ -64,6 +64,20 @@ export async function readCcSwitchProviders(dbPath, appType) {
   } finally { db.close(); }
 }
 
+export function preferCurrentProviderRows(rows) {
+  const selected = new Map();
+  for (const row of rows) {
+    const key = String(row.name);
+    const previous = selected.get(key);
+    if (!previous
+        || Boolean(row.is_current) === Boolean(previous.is_current)
+        || (!previous.is_current && row.is_current)) {
+      selected.set(key, row);
+    }
+  }
+  return rows.filter((row) => selected.get(String(row.name)) === row);
+}
+
 export function readCcSwitchClaudeProviders(dbPath) {
   return readCcSwitchProviders(dbPath, 'claude');
 }

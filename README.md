@@ -58,7 +58,7 @@ pis env myoai              # openai 系 profile 导出的是 OPENAI_BASE_URL / O
 | `pis rm <name>`(`delete`/`del`) | 删除配置;**已挂载的禁止删除,先切换或 off** |
 | `pis rename <old> <new>`(`mv`) | 重命名;已挂载的禁止 |
 | `pis modify <name> <key> <url>` | 修改未挂载配置的 key/url |
-| `pis import-ccs [--codex] [--db path] [--dry-run]` | 从 cc-switch 导入:默认 claude 类(Anthropic 格式);`--codex` 导入 codex 类(OpenAI 格式,自动识别 responses/chat 协议,同名自动 `-oai` 后缀不覆盖) |
+| `pis import-ccs [--codex] [--db path] [--dry-run]` | 从 cc-switch 导入:默认 claude 类(Anthropic 格式);`--codex` 导入 codex 类(OpenAI 格式,自动识别 responses/chat 协议,跨类型同名自动 `-oai` 后缀,同类同名多行优先 `is_current=1`) |
 | `pis ping [name]` | 反代连通性测试(全部或指定):HTTP 状态 + 延迟,任一不可达退出 1。注意可达≠可用(401/404 也计为可达,鉴权要发真实请求才知道) |
 | `pis env <name> [--out .env]` | 导出 ANTHROPIC_* 环境变量;`--out` 合并写入文件(备份+原子写,终端只显示脱敏值) |
 | `pis restore` | 用最近备份回滚 `models.json` |
@@ -99,7 +99,7 @@ npm run build:exe    # 产出 dist\pis.exe(~84 MB,内含 Node 运行时)
 
 ```powershell
 npm install       # 会自动装好 husky 钩子(prepare)
-npm test          # node:test,82 个测试,含真实 pi 的端到端(无 pi 自动跳过)
+npm test          # node:test,84 个测试,含真实 pi 的端到端(无 pi 自动跳过)
 ```
 
 架构:纯函数核心(`store/piconfig/ccswitch/mask`,零依赖)+ 原子 IO(`jsonfile`)+ CLI 层(`cli`/`interactive`,commander + chalk + @inquirer/prompts)。实现计划见 `docs/plans/2026-07-26-pis-v1.md`。

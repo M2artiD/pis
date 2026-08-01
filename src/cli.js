@@ -10,7 +10,7 @@ import { loadStore, saveStore, addProfile, removeProfile, renameProfile, normali
 import { activateProfile, activateProfiles, deactivateAll } from './piconfig.js';
 import { readJson, latestBackup, backupFile, writeTextAtomic } from './jsonfile.js';
 import { piAgentDir, piModelsPath, piSettingsPath, pisBackupDir } from './paths.js';
-import { mapClaudeRow, mapCodexRow, readCcSwitchProviders } from './ccswitch.js';
+import { mapClaudeRow, mapCodexRow, preferCurrentProviderRows, readCcSwitchProviders } from './ccswitch.js';
 import { pingUrl } from './ping.js';
 import { renderEnv, mergeEnv } from './envfile.js';
 
@@ -268,7 +268,7 @@ export async function cmdImportCcs(opts, env) {
   const mapRow = opts.codex ? mapCodexRow : mapClaudeRow;
   let rows;
   try {
-    rows = await readCcSwitchProviders(dbPath, appType);
+    rows = preferCurrentProviderRows(await readCcSwitchProviders(dbPath, appType));
   } catch (e) {
     throw new Error(`读取 cc-switch 数据库失败:${e?.message ?? e}。cc-switch 正在运行时可能锁库,请关闭后重试,或复制 db 文件后用 --db 指向副本`);
   }

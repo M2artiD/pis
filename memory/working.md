@@ -1,5 +1,16 @@
 # working.md — pis 交接记录
 
+## 2026-08-01 阶段 4:xixi/CCS 权威源与全 Agent 路由
+
+- xixi 的权威来源改为 `~/.cc-switch/cc-switch.db` 的 `providers` 表,查询条件为 `app_type=codex`、`name=xixiapi.cc`;同名两行中明确选择 `is_current=1` 的 `gpt-5.6-sol` 记录,不输出或复制凭据。
+- `preferCurrentProviderRows` 修复同名 provider 依赖 SQL 顺序覆盖的问题;无论 current 行位于 stale 行之前或之后都稳定优先 current,CLI 回归同时验证模型与 key 选择。
+- `xixiapi` profile 为 `source=cc-switch-codex`、`api=openai-responses`、模型 `gpt-5.6-sol`;项目 metadata、私有 store、live Pi 的 URL、模型、能力与 key equality 全部一致。能力仅声明已验证的 `reasoning:true` 与 text/image。
+- Live 证据:`/models` 返回 200 且包含目标模型,文本、视觉和 read tool-call 均成功。当前 stack 为默认 `botcf-4`,挂载 `[botcf-4,my-codex,deepseek-official,xixiapi]`。
+- `@qiyan/pi-workflow` 的 planner、worker、scout、reviewer、verifier 五个 bundled Agent 已统一路由到 `xixiapi/gpt-5.6-sol`,静态 frontmatter、测试期望与 live provider 一致。
+- 多 Agent 审查如实保留失败证据:两轮宽任务外层超时;缩小范围后 verifier 通过,scout 找到 CCS 同名行覆盖缺陷,reviewer 因 read 限制不可采信。缺陷修复后由主 Agent亲自重读 scoped diff、fresh tests 与 live state。
+- Fresh 回归:`pis` 84 tests → 80 pass / 0 fail / 4 Windows skip;`pi-workflow` 17/17、TypeScript、UTF-8 与 skill validator 全过;scoped `diff --check` 通过。
+- 本阶段从 `pis@321e0e3` 与 `.agent@b7c771b` 开始,本条与代码、metadata、CHANGELOG、控制 skill 一并纳入 scoped commits;用户其他 skill 改动及未跟踪 `nul` 不纳入。
+
 ## 2026-08-01 阶段 3:迁移完成审计
 
 - 阶段 2 Git 已同步:`pis` 为 `d820036`(`feat(config): record live model capabilities`),共享 skill 为 `aeea811`(`docs(skill): define provider migration boundary`)。
