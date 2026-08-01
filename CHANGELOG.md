@@ -15,8 +15,10 @@
 - 新增无凭据的 `xixiapi/gpt-5.6-sol` capability metadata;四 provider stack 的项目 metadata、私有 store 与 live Pi 三方一致
 - 本机真实验证三个 GPT profile(两个模型 ID)的推理、PNG 视觉和跨 provider 父/子 Agent 链;DeepSeek `/models` 200、completion 402,按用户要求保留当前 key
 - `@qiyan/pi-workflow` 五个 bundled Agent 统一路由到 `xixiapi/gpt-5.6-sol`;delegated checks 后必须由主 Agent亲自复核 diff、测试与 live 状态再 recap
+- `pi-workflow` 固定 Corepack npm 12.0.2 与版本化 override,本地 installed tree 使用 `brace-expansion` 5.0.9 且 audit 为 0;旧 npm 被硬拒绝,install scripts 默认拒绝
+- 子 Agent 定义限制为 64 KiB 普通文件,畸形 YAML/非字符串字段只跳过单个 Agent,并拒绝符号链接、控制字符、glob-like 或无界 model 引用;package resource 路由要求精确路径
 - 测试 84 个:80 pass / 4 个 POSIX 权限测试在 Windows skip
-- 完成四阶段迁移审计:`pis npm audit` 0;`pi-workflow` 17/17 + typecheck + UTF-8 + RPC + skill validator;项目 metadata、私有 store、live Pi 三方一致
+- 完成五阶段迁移审计:`pis npm audit` 0;`pi-workflow` 20/20 + typecheck + UTF-8 + RPC + skill validator + npm audit 0;项目 metadata、私有 store、live Pi 三方一致
 
 ## [1.2.0] - 2026-07-26
 

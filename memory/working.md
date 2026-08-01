@@ -1,5 +1,17 @@
 # working.md — pis 交接记录
 
+## 2026-08-01 阶段 5:依赖完整性与 glob 输入边界
+
+- `pi-workflow` 基线审计为 1 high / 0 critical:`pi-coding-agent@0.83.0` 的发布 tarball 用 shrinkwrap 固定 `brace-expansion@5.0.7`。npm 10 的 audit fix、update、override 与 dedupe 均无法越过该边界。
+- 拒绝两种假修复:顶层安装 5.0.9 仍保留 nested 5.0.7;手改根 lockfile 会让 audit 显示 0,但 clean install 实际仍装 5.0.7。
+- 采用 Corepack 管理的 npm 12.0.2;npm 12 不再消费依赖 tarball 内的 shrinkwrap。根 override 绑定 `pi-coding-agent@0.83.0`,实际 installed tree 为 `brace-expansion@5.0.9` 且 overridden=true,本地 audit 为 0。旧 npm 10 被 `devEngines` 以 `EBADDEVENGINES` 拒绝。
+- 两个现有 install script(`@google/genai` no-op、`protobufjs` 只读告警)均显式 deny,`.npmrc` 启用 strict review,当前 pending script 列表为空。
+- 子 Agent loader 只读取不超过 64 KiB 的普通文件,拒绝符号链接,捕获畸形 YAML 并拒绝非字符串 frontmatter 字段;同时拒绝控制字符、glob/brace 元字符、空白或超过 256 字符的 `model:`。package 测试要求资源路由使用精确路径,避免本工作流把不可信展开模式交给上游 minimatch。
+- Fresh 验证:clean `corepack npm ci` 后 `pi-workflow` 20/20、TypeScript、UTF-8、RPC smoke 全过;实际 dependency tree、audit、install-script policy 分别独立核对。全局 Pi CLI 仍含 5.0.7,未修改全局 `node_modules`;`defaultProjectTrust=ask` 且当前无 scoped model glob。
+- 独立审计另发现 `pis env` 明文 stdout、restore 非原子替换、CLI key 参数、根 lock 版本漂移和历史 plan 未标记等既有问题;均保留为下一阶段,本阶段不虚报已修复。
+- 本轮累计启动到第 16 个独立审计角色;其中两个 collaboration 请求遇到 `xixiapi.cc/responses` 瞬时断流,随后最小 live 重试返回 `XI_OK`,四路 Pi 原生 dependency/evidence/docs/Git 审计成功补跑。主 Agent 对有效 finding 逐条复核后才采用上述修复与延期边界。
+- 本阶段从 `pis@1e21fc4` 与 `.agent@c9cf714` 开始;共享 workflow/README/控制 skill 已提交为 `.agent@b19eec4`,本次 pis 提交同步 memory/CHANGELOG/context,并继续排除用户其他 skill、`triton-expert.md` 与 `nul`。
+
 ## 2026-08-01 阶段 4:xixi/CCS 权威源与全 Agent 路由
 
 - xixi 的权威来源改为 `~/.cc-switch/cc-switch.db` 的 `providers` 表,查询条件为 `app_type=codex`、`name=xixiapi.cc`;同名两行中明确选择 `is_current=1` 的 `gpt-5.6-sol` 记录,不输出或复制凭据。
