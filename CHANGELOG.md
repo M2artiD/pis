@@ -9,8 +9,9 @@
 - TUI 新增 stack 多选、默认 profile 选择与确认流程
 - profile 支持逐模型 `reasoning`/`input`/`contextWindow`/`maxTokens`;旧数据不再统一虚报 reasoning/image
 - `pis add --model-metadata <json|@file>` 写入新 profile 能力;`pis metadata <name> <json|@file>` 无需再次传 key 即可更新存量或活动 stack
+- `.pi/model-metadata/` 保存不含凭据的可复现 capability 配置;live 迁移会校验 store/live key 一致而不输出值
 - 接入 `@qiyan/pi-workflow` 0.2.0:完整共享技能根、任务/并发/超时限制、三轮 checkpoint 和阶段同步契约
-- 本机真实验证 `botcf-4/gpt-5.6-sol` 与 `my-codex/gpt-5.6-luna`;最终 stack 同时保留 DeepSeek(当前余额不足)
+- 本机真实验证两个 GPT 模型的推理、PNG 视觉和跨 provider 父/子 Agent 链;DeepSeek `/models` 200、completion 402,按用户要求保留当前 key
 - 测试 82 个:78 pass / 4 个 POSIX 权限测试在 Windows skip
 
 ## [1.2.0] - 2026-07-26

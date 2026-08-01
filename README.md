@@ -64,6 +64,10 @@ pis env myoai              # openai 系 profile 导出的是 OPENAI_BASE_URL / O
 | `pis restore` | 用最近备份回滚 `models.json` |
 | `pis doctor [--net]` | 只读体检:pi/配置/fd/rg/(可选)反代连通性 |
 
+能力配置建议使用不含凭据的 JSON 文件并纳入项目版本管理,例如
+`pis metadata relay @.pi/model-metadata/relay.json`。key 继续由 `~/.pis/pis.json`
+持有,无需出现在 shell history、metadata 文件或 Git 中。
+
 ## 工作原理与安全边界
 
 - **只动自己的条目。** pis 在 `models.json` 里只增删自己创建的 provider(所有权登记在 `~/.pis/pis.json`),你手写的任何配置原样保留;同名冲突直接报错不覆盖。

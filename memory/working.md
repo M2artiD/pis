@@ -1,5 +1,14 @@
 # working.md — pis 交接记录
 
+## 2026-08-01 阶段 2:live capability 与真实多 Agent 验证
+
+- 阶段 1 Git 已同步:`pis` 为 `290346f`(`feat(providers): add multi-model stack workflow`),共享 `.agent/pi-workflow` 为 `01df3eb`(`feat(pi): add bounded shared workflow`);两个仓库均未带入其他用户修改或凭据。
+- 权威 capability 文件位于 `.pi/model-metadata/`:两个 GPT 中转标 `reasoning:true` + text/image;DeepSeek 两模型仅标 text,未猜测未验证的 reasoning/context/maxTokens。
+- 证据:三个 provider 的 `/models` 均使用现有 store key 返回 200;两个 GPT 对同一真实 PNG 分别正确识别画面;DeepSeek completion 仍返回 402 Insufficient Balance。
+- `pis metadata` 已把三份文件写入 store 并重载 live stack;逐项验证 `keyPreserved=true`、`storeMetadata=true`、`liveMetadata=true`,默认和托管顺序仍为 botcf-4 → [botcf-4,my-codex,deepseek-official]。
+- 真实父/子链:botcf-4 主 Agent 调 my-codex scout,从 `pi-workflow/package.json` 返回 `SCOUT_OK: @qiyan/pi-workflow`;共享 skill 路由、单层 subagent 和跨 provider 模型选择均实际生效。
+- 用户要求继续使用当前 DeepSeek key 已执行;不轮换、不删除 live/store/备份,同时继续禁止其值进入文档、测试、Git 和终端输出。
+
 ## 2026-08-01 阶段 1:Pi/Codex/CC 工作流迁移落地
 
 - `pis stack` 已覆盖 CLI 和 TUI;`pis add --model-metadata <json|@file>` 可创建逐模型能力,`pis metadata <name> <json|@file>` 可在不把 key 放进命令行的情况下更新存量 profile,已挂载项会立即重载完整 stack。
