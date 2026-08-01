@@ -50,6 +50,13 @@ test('addProfile: baseUrl 尾斜杠规范化(防双斜杠请求)', () => {
   assert.throws(() => addProfile(store, { name: 's2', baseUrl: '///', apiKey: 'k'.repeat(12), models: ['m'] }), /baseUrl/);
 });
 
+test('addProfile: 拒绝非法 URL、空 key 与未知 API 类型', () => {
+  const store = { version: 1, profiles: {}, active: null, managedProviders: [] };
+  assert.throws(() => addProfile(store, { name: 'bad-url', baseUrl: 'relay.example.com', apiKey: 'k'.repeat(12), models: ['m'] }), /http\(s\)/);
+  assert.throws(() => addProfile(store, { name: 'blank-key', baseUrl: 'https://x', apiKey: '   ', models: ['m'] }), /apiKey/);
+  assert.throws(() => addProfile(store, { name: 'bad-api', baseUrl: 'https://x', apiKey: 'k'.repeat(12), models: ['m'], api: 'wat' }), /API/);
+});
+
 test('renameProfile: 改名保留内容,重名/不存在报错', () => {
   const store = { version: 1, profiles: {}, active: null, managedProviders: [] };
   addProfile(store, { name: 'a', baseUrl: 'https://x', apiKey: 'k'.repeat(12), models: ['m'] });
@@ -72,6 +79,39 @@ test('addProfile: 三种 api 类型映射', () => {
   assert.equal(store.profiles.a1.api, 'anthropic-messages');
   assert.equal(store.profiles.a2.api, 'openai-completions');
   assert.equal(store.profiles.a3.api, 'openai-responses');
+});
+
+test('addProfile: 保存并复制逐模型 metadata,旧 profile 保持无该字段', () => {
+  const store = { version: 1, profiles: {}, active: null, managedProviders: [] };
+  const input = ['text', 'image'];
+  addProfile(store, {
+    name: 'meta', baseUrl: 'https://x', apiKey: 'k'.repeat(12), models: ['vision', 'text'],
+    modelMetadata: {
+      vision: { reasoning: true, input, contextWindow: 256000, maxTokens: 32768 },
+      text: { reasoning: false, input: ['text'] },
+    },
+  });
+  input.push('audio');
+  assert.deepEqual(store.profiles.meta.modelMetadata, {
+    vision: { reasoning: true, input: ['text', 'image'], contextWindow: 256000, maxTokens: 32768 },
+    text: { reasoning: false, input: ['text'] },
+  });
+
+  addProfile(store, { name: 'legacy', baseUrl: 'https://x', apiKey: 'k'.repeat(12), models: ['m'] });
+  assert.equal(Object.hasOwn(store.profiles.legacy, 'modelMetadata'), false);
+});
+
+test('addProfile: 拒绝无效或不属于 profile 的 modelMetadata', () => {
+  const store = { version: 1, profiles: {}, active: null, managedProviders: [] };
+  const base = { name: 'meta', baseUrl: 'https://x', apiKey: 'k'.repeat(12), models: ['m'] };
+  assert.throws(() => addProfile(store, { ...base, modelMetadata: [] }), /modelMetadata 必须/);
+  assert.throws(() => addProfile(store, { ...base, modelMetadata: { other: {} } }), /未在 models 中声明/);
+  assert.throws(() => addProfile(store, { ...base, modelMetadata: { m: { reasoning: 'yes' } } }), /reasoning 必须/);
+  assert.throws(() => addProfile(store, { ...base, modelMetadata: { m: { input: ['audio'] } } }), /input 只能/);
+  assert.throws(() => addProfile(store, { ...base, modelMetadata: { m: { contextWindow: 0 } } }), /contextWindow 必须/);
+  assert.throws(() => addProfile(store, { ...base, modelMetadata: { m: { maxTokens: '4096' } } }), /maxTokens 必须/);
+  assert.throws(() => addProfile(store, { ...base, modelMetadata: { m: { vision: true } } }), /不支持字段 "vision"/);
+  assert.equal(store.profiles.meta, undefined);
 });
 
 test('removeProfile: 删除并清 active', () => {

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "contextFiles": [
+    "CURRENT_CONTEXT.md",
+    "memory/working.md"
+  ],
+  "completion": {
+    "commands": [
+      {
+        "id": "node-tests",
+        "argv": ["npm.cmd", "test"],
+        "timeoutMs": 120000
+      }
+    ]
+  },
+  "agents": {
+    "scope": "user",
+    "maxConcurrency": 4,
+    "maxTasks": 8,
+    "taskTimeoutMs": 600000
+  },
+  "limits": {
+    "maxRounds": 3,
+    "contextBytes": 12000,
+    "stateBytes": 16000
+  }
+}

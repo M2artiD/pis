@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased] - 2026-08-01
+
+- 新增 `pis stack <names...> [--default name]`:原子写入多个托管 provider,为 Pi 多 Agent 的跨模型分工提供配置底座
+- `pis use` 保持单 profile 兼容语义;`current` 同时核对默认项和全部挂载项
+- 删除、重命名和修改保护扩展到所有已挂载 profile,不只默认项
+- `applyProviders` / `activateProfiles` 复用现有写前备份、所有权边界与原子写机制
+- TUI 新增 stack 多选、默认 profile 选择与确认流程
+- profile 支持逐模型 `reasoning`/`input`/`contextWindow`/`maxTokens`;旧数据不再统一虚报 reasoning/image
+- `pis add --model-metadata <json|@file>` 写入新 profile 能力;`pis metadata <name> <json|@file>` 无需再次传 key 即可更新存量或活动 stack
+- 接入 `@qiyan/pi-workflow` 0.2.0:完整共享技能根、任务/并发/超时限制、三轮 checkpoint 和阶段同步契约
+- 本机真实验证 `botcf-4/gpt-5.6-sol` 与 `my-codex/gpt-5.6-luna`;最终 stack 同时保留 DeepSeek(当前余额不足)
+- 测试 82 个:78 pass / 4 个 POSIX 权限测试在 Windows skip
+
 ## [1.2.0] - 2026-07-26
 
 **OpenAI 格式中转适配**:

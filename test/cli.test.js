@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,6 +86,24 @@ test('restore 恢复 models.json 并同步托管状态(off 可清掉恢复的条
   assert.equal(run(['off'], env).code, 0);
   const after = JSON.parse(readFileSync(join(env.PI_CODING_AGENT_DIR, 'models.json'), 'utf8'));
   assert.equal(after.providers.r1, undefined, 'off 必须能清掉恢复回来的托管条目,不留孤儿');
+});
+
+test('restore/off: 恢复后不得把同名手写 provider 标记为托管', () => {
+  const env = freshEnv();
+  mkdirSync(env.PI_CODING_AGENT_DIR, { recursive: true });
+  const owned = { baseUrl: 'https://owned.example.com', api: 'anthropic-messages', apiKey: 'owned-key', models: [] };
+  writeFileSync(join(env.PI_CODING_AGENT_DIR, 'models.json'), JSON.stringify({ providers: { clash: owned } }) + '\n');
+
+  run(['add', 'clash', '--url', 'https://pis.example.com', '--key', KEY, '--models', 'm1'], env);
+  const use = run(['use', 'clash'], env);
+  assert.equal(use.code, 1, 'same-name user provider must reject activation');
+
+  const restored = run(['restore'], env);
+  assert.equal(restored.code, 0, restored.out);
+  assert.equal(run(['off'], env).code, 0);
+
+  const after = JSON.parse(readFileSync(join(env.PI_CODING_AGENT_DIR, 'models.json'), 'utf8'));
+  assert.deepEqual(after.providers.clash, owned, 'off must preserve the user-owned provider');
 });
 
 test('add/modify 的 baseUrl 尾斜杠规范化落库', () => {
@@ -188,6 +206,100 @@ test('ccs 式位置参数 add:pis add <name> <key> <url>', () => {
   assert.match(show.out, /https:\/\/pos\.example\.com/);
 });
 
+test('add:OpenAI profile 未指定模型时拒绝,不写入 Claude 默认模型', () => {
+  const env = freshEnv();
+  const r = run(['add', 'oai', '--url', 'https://oai.example.com/v1', '--key', KEY, '--api', 'openai'], env);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /--models/);
+  assert.match(run(['ls'], env).out, /没有任何 profile/);
+});
+
+test('add:--model-metadata 接受 inline JSON 并逐模型落盘', () => {
+  const env = freshEnv();
+  const metadata = JSON.stringify({
+    vision: { reasoning: true, input: ['text', 'image'], contextWindow: 256000, maxTokens: 32768 },
+    text: { reasoning: false, input: ['text'], maxTokens: 8192 },
+  });
+  const added = run([
+    'add', 'meta', '--url', 'https://meta.example.com/v1', '--key', KEY, '--api', 'openai-responses',
+    '--models', 'vision,text', '--model-metadata', metadata,
+  ], env);
+  assert.equal(added.code, 0, added.out);
+  assert.ok(!added.out.includes(KEY));
+
+  const store = JSON.parse(readFileSync(join(env.PIS_HOME, 'pis.json'), 'utf8'));
+  assert.deepEqual(store.profiles.meta.modelMetadata, JSON.parse(metadata));
+  assert.equal(run(['use', 'meta'], env).code, 0);
+  const models = JSON.parse(readFileSync(join(env.PI_CODING_AGENT_DIR, 'models.json'), 'utf8'));
+  assert.deepEqual(models.providers.meta.models, [
+    { id: 'vision', reasoning: true, input: ['text', 'image'], contextWindow: 256000, maxTokens: 32768 },
+    { id: 'text', reasoning: false, input: ['text'], maxTokens: 8192 },
+  ]);
+});
+
+test('add:--model-metadata 支持 @file 且解析错误不回显内容或 key', () => {
+  const env = freshEnv();
+  mkdirSync(env.PIS_HOME, { recursive: true });
+  const metadataPath = join(env.PIS_HOME, 'model-metadata.json');
+  writeFileSync(metadataPath, '\uFEFF' + JSON.stringify({ m1: { reasoning: true, input: ['text'], maxTokens: 4096 } }));
+  const fromFile = run([
+    'add', 'filemeta', KEY, 'https://meta.example.com', '--models', 'm1',
+    '--model-metadata', `@${metadataPath}`,
+  ], env);
+  assert.equal(fromFile.code, 0, fromFile.out);
+  const store = JSON.parse(readFileSync(join(env.PIS_HOME, 'pis.json'), 'utf8'));
+  assert.deepEqual(store.profiles.filemeta.modelMetadata.m1, {
+    reasoning: true, input: ['text'], maxTokens: 4096,
+  });
+
+  const malformed = run([
+    'add', 'badmeta', KEY, 'https://meta.example.com', '--models', 'm1',
+    '--model-metadata', `{"m1":{"note":"${KEY}`,
+  ], env);
+  assert.equal(malformed.code, 1, malformed.out);
+  assert.match(malformed.out, /有效 JSON/);
+  assert.ok(!malformed.out.includes(KEY), '错误输出不得回显 metadata 原文或 API key');
+});
+
+test('add:--model-metadata 拒绝未在 --models 声明的模型且不写 store', () => {
+  const env = freshEnv();
+  const r = run([
+    'add', 'badmeta', KEY, 'https://meta.example.com', '--models', 'm1',
+    '--model-metadata', JSON.stringify({ typo: { reasoning: true } }),
+  ], env);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /未在 models 中声明/);
+  assert.match(run(['ls'], env).out, /没有任何 profile/);
+});
+
+test('metadata:更新已挂载 profile、保留 key 并立即重载完整 stack', () => {
+  const env = freshEnv();
+  run(['add', 'lead', KEY, 'https://lead.example.com', '--models', 'lead-model'], env);
+  run(['add', 'review', KEY, 'https://review.example.com', '--models', 'review-model'], env);
+  assert.equal(run(['stack', 'lead', 'review', '--default', 'lead'], env).code, 0);
+
+  const metadata = JSON.stringify({
+    'review-model': { reasoning: true, input: ['text', 'image'], contextWindow: 256000, maxTokens: 32768 },
+  });
+  const updated = run(['metadata', 'review', metadata], env);
+  assert.equal(updated.code, 0, updated.out);
+  assert.ok(!updated.out.includes(KEY));
+
+  const store = JSON.parse(readFileSync(join(env.PIS_HOME, 'pis.json'), 'utf8'));
+  assert.equal(store.profiles.review.apiKey, KEY);
+  assert.deepEqual(store.profiles.review.modelMetadata, JSON.parse(metadata));
+  assert.deepEqual(store.managedProviders, ['lead', 'review']);
+  assert.equal(store.active, 'lead');
+
+  const models = JSON.parse(readFileSync(join(env.PI_CODING_AGENT_DIR, 'models.json'), 'utf8'));
+  assert.ok(models.providers.lead);
+  assert.deepEqual(models.providers.review.models, [
+    { id: 'review-model', reasoning: true, input: ['text', 'image'], contextWindow: 256000, maxTokens: 32768 },
+  ]);
+  const settings = JSON.parse(readFileSync(join(env.PI_CODING_AGENT_DIR, 'settings.json'), 'utf8'));
+  assert.equal(settings.defaultProvider, 'lead');
+});
+
 test('ccs 式别名:switch/sw 等价 use,status 等价 current', () => {
   const env = freshEnv();
   run(['add', 'r1', KEY, 'https://a.example.com', '--models', 'm1'], env);
@@ -233,6 +345,57 @@ test('modify:仅允许修改非激活配置(ccs 原理)', () => {
   const refuse = run(['modify', 'r1', 'sk-newkeynewkey99', 'https://a2.example.com'], env);
   assert.equal(refuse.code, 1);
   assert.match(refuse.out, /先切换/);
+});
+
+test('modify:拒绝非法 URL 与空 key', () => {
+  const env = freshEnv();
+  run(['add', 'r1', KEY, 'https://a.example.com', '--models', 'm1'], env);
+  const badUrl = run(['modify', 'r1', KEY, 'relay.example.com'], env);
+  assert.equal(badUrl.code, 1);
+  assert.match(badUrl.out, /http\(s\)/);
+  const blankKey = run(['modify', 'r1', '', 'https://b.example.com'], env);
+  assert.equal(blankKey.code, 1);
+  assert.match(blankKey.out, /apiKey/);
+});
+
+test('stack:同时挂载多个 profile 并选择默认配置', () => {
+  const env = freshEnv();
+  run(['add', 'fast', KEY, 'https://fast.example.com', '--models', 'fast-model'], env);
+  run(['add', 'strong', KEY, 'https://strong.example.com/v1', '--api', 'openai', '--models', 'strong-model'], env);
+
+  const stacked = run(['stack', 'fast', 'strong', '--default', 'strong'], env);
+  assert.equal(stacked.code, 0, stacked.out);
+  const models = JSON.parse(readFileSync(join(env.PI_CODING_AGENT_DIR, 'models.json'), 'utf8'));
+  assert.ok(models.providers.fast);
+  assert.ok(models.providers.strong);
+  const settings = JSON.parse(readFileSync(join(env.PI_CODING_AGENT_DIR, 'settings.json'), 'utf8'));
+  assert.equal(settings.defaultProvider, 'strong');
+  assert.equal(settings.defaultModel, 'strong-model');
+  const current = run(['current'], env);
+  assert.equal(current.code, 0, current.out);
+  assert.match(current.out, /fast, strong/);
+
+  assert.equal(run(['off'], env).code, 0);
+  const after = JSON.parse(readFileSync(join(env.PI_CODING_AGENT_DIR, 'models.json'), 'utf8'));
+  assert.equal(after.providers.fast, undefined);
+  assert.equal(after.providers.strong, undefined);
+});
+
+test('stack:拒绝不存在的 profile 与列表外默认项', () => {
+  const env = freshEnv();
+  run(['add', 'fast', KEY, 'https://fast.example.com', '--models', 'fast-model'], env);
+  assert.equal(run(['stack', 'fast', 'missing'], env).code, 1);
+  assert.equal(run(['stack', 'fast', '--default', 'missing'], env).code, 1);
+});
+
+test('stack:非默认但已挂载的 profile 同样禁止修改/删除/重命名', () => {
+  const env = freshEnv();
+  run(['add', 'fast', KEY, 'https://fast.example.com', '--models', 'fast-model'], env);
+  run(['add', 'strong', KEY, 'https://strong.example.com', '--models', 'strong-model'], env);
+  assert.equal(run(['stack', 'fast', 'strong', '--default', 'strong'], env).code, 0);
+  assert.equal(run(['modify', 'fast', KEY, 'https://new.example.com'], env).code, 1);
+  assert.equal(run(['rm', 'fast'], env).code, 1);
+  assert.equal(run(['rename', 'fast', 'faster'], env).code, 1);
 });
 
 test('ping:可达 profile 退出 0,不可达退出 1', async () => {

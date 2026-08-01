@@ -1,14 +1,14 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { spawnSync } from 'node:child_process';
-import { existsSync, copyFileSync } from 'node:fs';
+import { existsSync, copyFileSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { maskSecret } from './mask.js';
-import { loadStore, saveStore, addProfile, removeProfile, renameProfile, normalizeBaseUrl, slugify } from './store.js';
-import { activateProfile, deactivateAll } from './piconfig.js';
-import { readJson, latestBackup, backupFile } from './jsonfile.js';
+import { loadStore, saveStore, addProfile, removeProfile, renameProfile, normalizeBaseUrl, normalizeModelMetadata, isHttpUrl, slugify } from './store.js';
+import { activateProfile, activateProfiles, deactivateAll } from './piconfig.js';
+import { readJson, latestBackup, backupFile, writeTextAtomic } from './jsonfile.js';
 import { piAgentDir, piModelsPath, piSettingsPath, pisBackupDir } from './paths.js';
 import { mapClaudeRow, mapCodexRow, readCcSwitchProviders } from './ccswitch.js';
 import { pingUrl } from './ping.js';
@@ -20,9 +20,12 @@ const HELP = `pis — pi provider manager(面向 ccs 用户)
   pis                           交互式菜单(上下键选反代)
   pis add <name> <apiKey> <baseUrl>        新增配置(ccs 同款位置参数)
       也支持 flags:--url --key [--api anthropic|openai|openai-responses]
-                    [--models a,b] [--default-model m] [--force]
+                    [--models a,b] [--default-model m]
+                    [--model-metadata <json|@file>] [--force]
   pis ls | list                 列出配置:当前配置 + 可用配置(✓ 激活 / • 未激活)
   pis use|switch|sw <name> [--no-default]  切换配置:写入 pi 的 models.json(+默认模型)
+  pis stack <names...> [--default name]     同时挂载多个配置并选择默认项
+  pis metadata <name> <json|@file>          更新逐模型能力;已挂载项立即安全重载
   pis off                       取消激活,移除 pis 托管的 provider
   pis current | status          显示当前激活状态
   pis show <name>               查看配置详情(key 脱敏)
@@ -42,9 +45,33 @@ const HELP = `pis — pi provider manager(面向 ccs 用户)
 每次写入前自动备份到 ~/.pis/backups/。models.json 在 pi 的 /model 打开时热重载。`;
 
 const WIN = process.platform === 'win32';
+const DEFAULT_ANTHROPIC_MODELS = 'claude-sonnet-5,claude-opus-4-8,claude-haiku-4-5-20251001';
 
 function ok(msg) { console.log(chalk.green('√') + ' ' + msg); }
 function info(msg) { console.log('  ' + msg); }
+
+export function parseModelMetadataArg(value) {
+  if (value === undefined) return undefined;
+  const raw = String(value);
+  let json = raw;
+  let source = '--model-metadata';
+  if (raw.startsWith('@')) {
+    const path = raw.slice(1);
+    if (!path) throw new Error('--model-metadata 的 @file 路径不能为空');
+    source = `--model-metadata 文件 "${path}"`;
+    try {
+      json = readFileSync(path, 'utf8');
+    } catch (error) {
+      const detail = error?.code ? ` (${error.code})` : '';
+      throw new Error(`无法读取 ${source}${detail}`);
+    }
+  }
+  try {
+    return JSON.parse(json.replace(/^\uFEFF/, ''));
+  } catch {
+    throw new Error(`${source} 必须包含有效 JSON`);
+  }
+}
 
 function apiLabel(p) {
   if (p.api === 'anthropic-messages') return 'anthropic';
@@ -59,10 +86,15 @@ export function fmtProfile(p, active) {
 
 export function cmdAdd(name, opts, env, posKey, posUrl) {
   const store = loadStore(env);
+  const api = opts.api ?? 'anthropic';
+  if (opts.models === undefined && api !== 'anthropic') {
+    throw new Error('OpenAI profile 必须通过 --models 指定至少一个实际模型 id');
+  }
   const profile = addProfile(store, {
-    name, baseUrl: opts.url ?? posUrl, apiKey: opts.key ?? posKey, api: opts.api,
-    models: (opts.models ?? 'claude-sonnet-5,claude-opus-4-8,claude-haiku-4-5-20251001').split(',').map((s) => s.trim()),
+    name, baseUrl: opts.url ?? posUrl, apiKey: opts.key ?? posKey, api,
+    models: (opts.models ?? DEFAULT_ANTHROPIC_MODELS).split(',').map((s) => s.trim()),
     defaultModel: opts.defaultModel,
+    modelMetadata: parseModelMetadataArg(opts.modelMetadata),
   }, { force: opts.force });
   saveStore(store, env);
   ok(`已保存 profile "${profile.name}"(key=${maskSecret(profile.apiKey)})`);
@@ -113,6 +145,47 @@ export function cmdUse(name, opts, env) {
   return 0;
 }
 
+export function cmdStack(names, opts, env) {
+  const store = loadStore(env);
+  const uniqueNames = [...new Set(names)];
+  if (uniqueNames.length === 0) throw new Error('至少指定一个 profile');
+  const profiles = uniqueNames.map((name) => {
+    const profile = store.profiles[name];
+    if (!profile) throw new Error(`profile "${name}" 不存在,pis ls 查看`);
+    return profile;
+  });
+  const defaultName = opts.default ?? uniqueNames[0];
+  if (!uniqueNames.includes(defaultName)) throw new Error(`默认 profile "${defaultName}" 必须包含在 stack 列表中`);
+  activateProfiles(store, profiles, { defaultName, env });
+  saveStore(store, env);
+  ok(`已挂载 ${uniqueNames.length} 个配置:${uniqueNames.join(', ')}`);
+  info(`默认配置:${defaultName}`);
+  info(`写入:${piModelsPath(env)}`);
+  return 0;
+}
+
+export function cmdMetadata(name, value, env) {
+  const store = loadStore(env);
+  const profile = store.profiles[name];
+  if (!profile) throw new Error(`profile "${name ?? ''}" 不存在,pis ls 查看`);
+
+  const next = structuredClone(store);
+  next.profiles[name].modelMetadata = normalizeModelMetadata(parseModelMetadataArg(value), profile.models);
+
+  if (store.managedProviders.includes(name)) {
+    const mounted = store.managedProviders.map((mountedName) => {
+      const mountedProfile = next.profiles[mountedName];
+      if (!mountedProfile) throw new Error(`已挂载 profile "${mountedName}" 在 store 中缺失`);
+      return mountedProfile;
+    });
+    activateProfiles(next, mounted, { defaultName: store.active ?? mounted[0].name, env });
+  }
+
+  saveStore(next, env);
+  ok(`已更新 profile "${name}" 的模型能力${store.managedProviders.includes(name) ? ',并重载当前 stack' : ''}`);
+  return 0;
+}
+
 export function cmdOff(env) {
   const store = loadStore(env);
   if (store.managedProviders.length === 0) { console.log('当前没有 pis 托管的 provider。'); return 0; }
@@ -126,9 +199,10 @@ export function cmdCurrent(env) {
   const store = loadStore(env);
   if (!store.active) { console.log('(未激活任何 profile)'); return 0; }
   const models = readJson(piModelsPath(env), {});
-  const applied = Boolean(models.providers?.[store.active]);
-  console.log(`当前激活:${store.active}(models.json ${applied ? '已' : '未'}落盘)`);
-  return applied ? 0 : 1;
+  const missing = store.managedProviders.filter((name) => !models.providers?.[name]);
+  console.log(`当前默认:${store.active};已挂载:[${store.managedProviders.join(', ')}](models.json ${missing.length === 0 ? '已' : '未完整'}落盘)`);
+  if (missing.length) info(`缺失:${missing.join(', ')}`);
+  return missing.length === 0 ? 0 : 1;
 }
 
 export function cmdShow(name, env) {
@@ -144,6 +218,9 @@ export function cmdRm(name, env) {
   if (store.active === name) {
     throw new Error(`无法删除当前激活的配置 '${name}',请先切换到其他配置(pis use <其他> 或 pis off)`);
   }
+  if (store.managedProviders.includes(name)) {
+    throw new Error(`无法删除已挂载的配置 '${name}',请先切换或 pis off`);
+  }
   removeProfile(store, name);
   saveStore(store, env);
   ok(`已删除 profile "${name}"`);
@@ -154,6 +231,9 @@ export function cmdRename(oldName, newName, env) {
   const store = loadStore(env);
   if (store.active === oldName) {
     throw new Error(`无法重命名当前激活的配置 '${oldName}',请先切换(pis use <其他> 或 pis off)`);
+  }
+  if (store.managedProviders.includes(oldName)) {
+    throw new Error(`无法重命名已挂载的配置 '${oldName}',请先切换或 pis off`);
   }
   const p = renameProfile(store, oldName, newName);
   saveStore(store, env);
@@ -168,8 +248,12 @@ export function cmdModify(name, key, url, env) {
   if (store.active === name) {
     throw new Error(`无法修改当前激活的配置 '${name}',请先切换(pis use <其他> 或 pis off),改完再切回来`);
   }
+  if (store.managedProviders.includes(name)) {
+    throw new Error(`无法修改已挂载的配置 '${name}',请先切换或 pis off,改完再挂载`);
+  }
   const baseUrl = normalizeBaseUrl(url);
-  if (!baseUrl) throw new Error('baseUrl 不能为空');
+  if (!baseUrl || !isHttpUrl(baseUrl)) throw new Error('baseUrl 必须是 http(s) URL');
+  if (!key || !String(key).trim()) throw new Error('apiKey 不能为空');
   p.apiKey = key;
   p.baseUrl = baseUrl;
   saveStore(store, env);
@@ -261,13 +345,11 @@ export async function cmdEnv(name, opts, env) {
     for (const [k, v] of Object.entries(entries)) console.log(`${k}=${v}`);
     return 0;
   }
-  const { existsSync: exists, readFileSync: readF, writeFileSync: writeF, renameSync, copyFileSync: copyF } = await import('node:fs');
+  const { existsSync: exists, readFileSync: readF } = await import('node:fs');
   const outPath = opts.out;
   if (exists(outPath)) backupFile(outPath, pisBackupDir(env));
   const existing = exists(outPath) ? readF(outPath, 'utf8') : '';
-  const tmp = outPath + `.tmp-${process.pid}`;
-  writeF(tmp, mergeEnv(existing, entries), 'utf8');
-  renameSync(tmp, outPath);
+  writeTextAtomic(outPath, mergeEnv(existing, entries));
   ok(`已把 "${name}" 注入 ${outPath}(key=${maskSecret(p.apiKey)})`);
   for (const k of Object.keys(entries)) info(`➤ ${k}=${k.includes('KEY') || k.includes('TOKEN') ? maskSecret(entries[k]) : entries[k]}`);
   info('提示:pi 本体不读 .env(pis use 已直写 models.json);.env 供其他工具/脚本使用。');
@@ -275,19 +357,28 @@ export async function cmdEnv(name, opts, env) {
 }
 
 export function cmdRestore(env) {
-  const backup = latestBackup(pisBackupDir(env), 'models.json');
+  const backups = pisBackupDir(env);
+  const modelsPath = piModelsPath(env);
+  const backup = latestBackup(backups, 'models.json');
   if (!backup) throw new Error('没有可用的 models.json 备份');
-  backupFile(piModelsPath(env), pisBackupDir(env)); // 恢复前先备份当前状态
-  copyFileSync(backup, piModelsPath(env));
-  // 恢复后的文件是新事实,托管状态必须跟着走,否则 off/current 失同步、留下孤儿条目
   const store = loadStore(env);
-  const models = readJson(piModelsPath(env), {});
-  const present = Object.keys(store.profiles).filter((n) => Boolean(models.providers?.[n]));
+  const backupState = readJson(backup + '.meta.json', null);
+  backupFile(modelsPath, backups, {
+    managedProviders: [...store.managedProviders],
+    active: store.active,
+  }); // 恢复前先备份当前状态
+  copyFileSync(backup, modelsPath);
+  const models = readJson(modelsPath, {});
+  const owned = Array.isArray(backupState?.managedProviders)
+    ? backupState.managedProviders
+    : store.managedProviders;
+  const present = owned.filter((n) => Boolean(models.providers?.[n]));
   const settings = (() => { try { return readJson(piSettingsPath(env), {}); } catch { return {}; } })();
+  const preferredActive = backupState?.active ?? settings.defaultProvider ?? store.active;
   store.managedProviders = present;
-  store.active = present.includes(settings.defaultProvider) ? settings.defaultProvider : (present[0] ?? null);
+  store.active = present.includes(preferredActive) ? preferredActive : (present[0] ?? null);
   saveStore(store, env);
-  ok(`已从 ${basename(backup)} 恢复 ${piModelsPath(env)}`);
+  ok(`已从 ${basename(backup)} 恢复 ${modelsPath}`);
   info(`托管状态已同步:active=${store.active ?? '(无)'}${present.length ? ',托管=[' + present.join(', ') + ']' : ''}`);
   return 0;
 }
@@ -364,6 +455,7 @@ export async function run(argv, env = process.env) {
     .option('--url <baseUrl>').option('--key <apiKey>')
     .option('--api <type>', 'anthropic|openai', 'anthropic')
     .option('--models <ids>').option('--default-model <id>')
+    .option('--model-metadata <jsonOrFile>')
     .option('--force', undefined, false)
     .action(guard((name, posKey, posUrl, opts) => cmdAdd(name, opts, env, posKey, posUrl)));
 
@@ -373,6 +465,14 @@ export async function run(argv, env = process.env) {
     .aliases(['switch', 'sw'])
     .option('--no-default')
     .action(guard((name, opts) => cmdUse(name, opts, env)));
+
+  program.command('stack <names...>')
+    .option('--default <name>')
+    .action(guard((names, opts) => cmdStack(names, opts, env)));
+
+  program.command('metadata <name> <jsonOrFile>')
+    .description('更新逐模型 reasoning/input/contextWindow/maxTokens;支持 @file')
+    .action(guard((name, value) => cmdMetadata(name, value, env)));
 
   program.command('off').action(guard(() => cmdOff(env)));
   program.command('current').alias('status').action(guard(() => cmdCurrent(env)));

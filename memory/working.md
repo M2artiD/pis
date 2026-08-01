@@ -1,5 +1,25 @@
 # working.md — pis 交接记录
 
+## 2026-08-01 阶段 1:Pi/Codex/CC 工作流迁移落地
+
+- `pis stack` 已覆盖 CLI 和 TUI;`pis add --model-metadata <json|@file>` 可创建逐模型能力,`pis metadata <name> <json|@file>` 可在不把 key 放进命令行的情况下更新存量 profile,已挂载项会立即重载完整 stack。
+- 模型能力改为逐模型 `reasoning`/`input`/`contextWindow`/`maxTokens`;旧 profile 使用 Pi 保守默认,不再统一虚报 reasoning/image。
+- `@qiyan/pi-workflow` 升到 0.2.0:子 Agent 读取项目并发/任务/超时限制,长任务用 `workflow_checkpoint`,共享技能路由改为完整挂载可信 `~/.agent/skills`。
+- 生命周期默认:最多 8 个任务、4 并发、单任务 10 分钟、3 轮;项目 `pis/.pi/workflow.json` 显式采用该策略,递归深度仍为 1。
+- 用户明确要求继续使用现有 DeepSeek key:保留 live/store/备份,禁止在 memory、CHANGELOG、skill、Git 或终端输出中记录其值。当前外部状态仍为 402 余额不足。
+- 阶段验证:`pis` 82 tests → 78 pass / 0 fail / 4 Windows skip;`pi-workflow` 17/17 + TypeScript + UTF-8 全过。
+- 已知上游风险:Pi 0.83.0 自带 shrinkwrap 固定 `brace-expansion` 5.0.7,`npm audit` 报高危 glob 展开 DoS;根级 override 无法越过上游 shrinkwrap。本阶段未用修改全局 `node_modules` 的脆弱补丁伪装修复,保留项目 trust gate 并等待/跟进 Pi 上游更新。
+- 阶段同步约定:每个阶段结束前必须同步 memory、CHANGELOG、控制 skill 和 scoped Git;该规则已写入 `pi-workflow-control` 与项目 `AGENTS.md`。
+
+## 2026-08-01 Pi 多 Agent / multi-provider stack
+
+- 新增 `pis stack <names...> --default <name>`;配置层为 `applyProviders`/`activateProfiles`,沿用 managedProviders 所有权、备份元数据和原子写。`use` 仍切回单 profile。
+- 保护边界扩展到所有挂载项:非默认但已挂载的 profile 也禁止 modify/rm/rename。
+- 真实 profile 探针:botcf-4/gpt-5.6-sol 与 my-codex/gpt-5.6-luna 返回 OK;DeepSeek 返回 402 余额不足;其余探针有模型不支持、401 或连接错误,均未删除原始 profile。
+- 当前活动 stack:`botcf-4`(默认)、`my-codex`、`deepseek-official`;`pi --list-models` 可见 5 个模型。
+- 验证:`npm test` → 72 tests,68 pass/0 fail/4 Windows skip;真实 Pi 子 Agent 链路由 botcf-4 lead 调 my-codex scout,返回包名 `@qiyan/pi-workflow`。
+- 历史待办已收敛:TUI stack 与结构化 model metadata 已在阶段 1 完成;仍未发布、未重建 exe。
+
 ## 2026-07-26 release 预备完成(本条最新)
 
 - 已备齐:LICENSE(MIT)、package.json files 白名单(tarball 19.9kB/15 文件,不含测试与钩子)、keywords;`dist/pis-1.2.0.tgz` + `dist/pis.exe` 双工件;tag v1.0.0/v1.1.0(补打在 7a24c9d)/v1.2.0;58/58 测试;全局 1.2.0。

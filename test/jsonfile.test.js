@@ -1,11 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
+import {
+  chmodSync, mkdtempSync, writeFileSync, readFileSync, existsSync, readdirSync, statSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readJson, writeJsonAtomic, backupFile, latestBackup } from '../src/jsonfile.js';
+import { readJson, writeJsonAtomic, writeTextAtomic, backupFile, latestBackup } from '../src/jsonfile.js';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'pis-json-'));
+const POSIX = process.platform !== 'win32';
 
 test('readJson: 不存在返回 fallback,存在解析', () => {
   const d = dir();
@@ -26,6 +29,32 @@ test('writeJsonAtomic: 自动建父目录,无残留 tmp 文件', () => {
   writeJsonAtomic(f, { ok: true });
   assert.deepEqual(JSON.parse(readFileSync(f, 'utf8')), { ok: true });
   assert.deepEqual(readdirSync(join(d, 'deep')).filter((n) => n.includes('.tmp-')), []);
+});
+
+test('writeJsonAtomic: new POSIX files default to 0600', { skip: !POSIX }, () => {
+  const d = dir();
+  const f = join(d, 'secret.json');
+  writeJsonAtomic(f, { secret: true });
+  assert.equal(statSync(f).mode & 0o777, 0o600);
+});
+
+test('writeJsonAtomic: existing POSIX file mode is preserved', { skip: !POSIX }, () => {
+  const d = dir();
+  const f = join(d, 'existing.json');
+  writeFileSync(f, '{}');
+  chmodSync(f, 0o640);
+  writeJsonAtomic(f, { updated: true });
+  assert.equal(statSync(f).mode & 0o777, 0o640);
+});
+
+test('writeTextAtomic: .env uses 0600 by default and preserves existing mode', { skip: !POSIX }, () => {
+  const d = dir();
+  const f = join(d, '.env');
+  writeTextAtomic(f, 'TOKEN=secret\n');
+  assert.equal(statSync(f).mode & 0o777, 0o600);
+  chmodSync(f, 0o640);
+  writeTextAtomic(f, 'TOKEN=updated\n');
+  assert.equal(statSync(f).mode & 0o777, 0o640);
 });
 
 test('backupFile: 备份名含 pid,跨进程同秒不碰撞(防静默覆盖)', () => {
@@ -53,4 +82,23 @@ test('backupFile + latestBackup: 备份可找回,轮转上限 20', () => {
   const latest = latestBackup(bdir, 'z.json');
   assert.ok(existsSync(latest));
   assert.deepEqual(JSON.parse(readFileSync(latest, 'utf8')), { i: 24 });
+});
+
+test('backupFile: POSIX backups preserve the source file mode', { skip: !POSIX }, () => {
+  const d = dir();
+  const f = join(d, 'secret.json');
+  writeFileSync(f, '{}');
+  chmodSync(f, 0o640);
+  const dest = backupFile(f, join(d, 'backups'));
+  assert.equal(statSync(dest).mode & 0o777, 0o640);
+});
+
+test('backupFile: metadata follows the backup and latestBackup ignores sidecars', () => {
+  const d = dir();
+  const f = join(d, 'state.json');
+  const bdir = join(d, 'backups');
+  writeFileSync(f, '{"v":1}\n');
+  const dest = backupFile(f, bdir, { managedProviders: ['r1'], active: 'r1' });
+  assert.deepEqual(readJson(dest + '.meta.json', null), { managedProviders: ['r1'], active: 'r1' });
+  assert.equal(latestBackup(bdir, 'state.json'), dest);
 });

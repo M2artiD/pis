@@ -1,11 +1,11 @@
 import chalk from 'chalk';
 import { loadStore } from './store.js';
-import { fmtProfile, cmdUse, cmdOff, cmdImportCcs, cmdDoctor, cmdAdd, cmdPing, pkgVersion } from './cli.js';
+import { fmtProfile, cmdUse, cmdStack, cmdOff, cmdImportCcs, cmdDoctor, cmdAdd, cmdPing, pkgVersion } from './cli.js';
 
 // 交互式主菜单(仅 TTY 下由 `pis` 无参进入)。驻留式:查看类操作完成后回到菜单,
 // 切换成功或选择退出才结束——贴近 ccs/cc-switch 的"面板"使用感。
-export async function interactiveHome(env = process.env) {
-  const { select, input, password, confirm, Separator } = await import('@inquirer/prompts');
+export async function interactiveHome(env = process.env, promptApi) {
+  const { select, checkbox, input, password, confirm, Separator } = promptApi ?? await import('@inquirer/prompts');
   const pause = async () => { await input({ message: chalk.dim('回车返回菜单…') }); };
   try {
     for (;;) {
@@ -21,6 +21,7 @@ export async function interactiveHome(env = process.env) {
           short: n,
         })),
         ...(names.length ? [new Separator()] : []),
+        ...(names.length > 1 ? [{ name: '☗ 组合多个 profile(stack)', value: { t: 'stack' } }] : []),
         { name: '⇩ 从 cc-switch 导入', value: { t: 'import' } },
         { name: '+ 添加新 profile', value: { t: 'add' } },
         ...(store.managedProviders.length ? [{ name: '⏻ 取消激活(off)', value: { t: 'off' } }] : []),
@@ -34,6 +35,31 @@ export async function interactiveHome(env = process.env) {
           const yes = await confirm({ message: `激活 "${pick.n}" 并设为 pi 默认?`, default: true });
           if (!yes) continue;
           return cmdUse(pick.n, { default: true }, env); // 切换即收尾,直接去开 pi
+        }
+        case 'stack': {
+          const selected = await checkbox({
+            message: '选择要同时挂载的 profile:',
+            choices: names.map((n) => ({
+              name: fmtProfile(store.profiles[n], n === store.active),
+              value: n,
+              short: n,
+              checked: store.managedProviders.includes(n),
+            })),
+            required: true,
+            pageSize: 15,
+          });
+          const defaultName = await select({
+            message: '选择 pi 默认 profile:',
+            choices: selected.map((n) => ({ name: n, value: n })),
+            default: selected.includes(store.active) ? store.active : selected[0],
+            pageSize: 15,
+          });
+          const yes = await confirm({
+            message: `挂载 [${selected.join(', ')}],默认 "${defaultName}"?`,
+            default: true,
+          });
+          if (!yes) continue;
+          return cmdStack(selected, { default: defaultName }, env);
         }
         case 'import':
           await cmdImportCcs({ dryRun: false }, env);
@@ -51,7 +77,10 @@ export async function interactiveHome(env = process.env) {
           });
           const url = await input({ message: '反代 baseUrl(https://…):', validate: (v) => /^https?:\/\//.test(v) ? true : '需以 http(s):// 开头' });
           const key = await password({ message: 'API key(输入不回显):', mask: '*' });
-          const models = await input({ message: `模型 id(逗号分隔,回车用默认${api === 'anthropic' ? ' claude 三件套' : ' claude 三件套——OpenAI 系请填中转实际模型名'}):` });
+          const models = await input({
+            message: `模型 id(逗号分隔${api === 'anthropic' ? ',回车用默认 claude 三件套' : ',OpenAI 系必填实际模型名'}):`,
+            validate: (v) => api === 'anthropic' || v.trim() ? true : 'OpenAI profile 必须填写模型 id',
+          });
           try {
             cmdAdd(name, { url, key, models: models.trim() || undefined, api, force: false }, env);
           } catch (e) { console.error(chalk.red('✗') + ' ' + (e?.message ?? e)); }
