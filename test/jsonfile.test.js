@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  chmodSync, mkdtempSync, writeFileSync, readFileSync, existsSync, readdirSync, statSync,
+  chmodSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync, existsSync, readdirSync, statSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readJson, writeJsonAtomic, writeTextAtomic, backupFile, latestBackup } from '../src/jsonfile.js';
+import {
+  readJson, writeJsonAtomic, writeTextAtomic, replaceFileAtomic, backupFile, latestBackup,
+} from '../src/jsonfile.js';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'pis-json-'));
 const POSIX = process.platform !== 'win32';
@@ -55,6 +57,55 @@ test('writeTextAtomic: .env uses 0600 by default and preserves existing mode', {
   chmodSync(f, 0o640);
   writeTextAtomic(f, 'TOKEN=updated\n');
   assert.equal(statSync(f).mode & 0o777, 0o640);
+});
+
+test('replaceFileAtomic: 完整替换目标且不残留临时文件', () => {
+  const d = dir();
+  const source = join(d, 'backup.json');
+  const target = join(d, 'models.json');
+  writeFileSync(source, '{"restored":true}\n');
+  writeFileSync(target, '{"current":true}\n');
+
+  replaceFileAtomic(source, target);
+
+  assert.equal(readFileSync(target, 'utf8'), '{"restored":true}\n');
+  assert.deepEqual(readdirSync(d).filter((n) => n.includes('.tmp-')), []);
+});
+
+test('replaceFileAtomic: preserves existing POSIX target mode', { skip: !POSIX }, () => {
+  const d = dir();
+  const source = join(d, 'backup.json');
+  const target = join(d, 'models.json');
+  writeFileSync(source, '{}\n');
+  writeFileSync(target, '{"old":true}\n');
+  chmodSync(target, 0o640);
+
+  replaceFileAtomic(source, target);
+
+  assert.equal(statSync(target).mode & 0o777, 0o640);
+});
+
+test('replaceFileAtomic: new POSIX target defaults to 0600', { skip: !POSIX }, () => {
+  const d = dir();
+  const source = join(d, 'backup.json');
+  const target = join(d, 'models.json');
+  writeFileSync(source, '{}\n');
+
+  replaceFileAtomic(source, target);
+
+  assert.equal(statSync(target).mode & 0o777, 0o600);
+});
+
+test('replaceFileAtomic: rename 失败时清理临时文件并保留目标', () => {
+  const d = dir();
+  const source = join(d, 'backup.json');
+  const target = join(d, 'models.json');
+  writeFileSync(source, '{"restored":true}\n');
+  mkdirSync(target);
+
+  assert.throws(() => replaceFileAtomic(source, target));
+  assert.ok(statSync(target).isDirectory());
+  assert.deepEqual(readdirSync(d).filter((n) => n.includes('.tmp-')), []);
 });
 
 test('backupFile: 备份名含 pid,跨进程同秒不碰撞(防静默覆盖)', () => {

@@ -16,7 +16,7 @@
   "agents": {
     "scope": "user",
     "maxConcurrency": 4,
-    "maxTasks": 8,
+    "maxTasks": 16,
     "taskTimeoutMs": 600000
   },
   "limits": {

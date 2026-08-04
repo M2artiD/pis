@@ -17,8 +17,12 @@
 - `@qiyan/pi-workflow` 五个 bundled Agent 统一路由到 `xixiapi/gpt-5.6-sol`;delegated checks 后必须由主 Agent亲自复核 diff、测试与 live 状态再 recap
 - `pi-workflow` 固定 Corepack npm 12.0.2 与版本化 override,本地 installed tree 使用 `brace-expansion` 5.0.9 且 audit 为 0;旧 npm 被硬拒绝,install scripts 默认拒绝
 - 子 Agent 定义限制为 64 KiB 普通文件,畸形 YAML/非字符串字段只跳过单个 Agent,并拒绝符号链接、控制字符、glob-like 或无界 model 引用;package resource 路由要求精确路径
-- 测试 84 个:80 pass / 4 个 POSIX 权限测试在 Windows skip
-- 完成五阶段迁移审计:`pis npm audit` 0;`pi-workflow` 20/20 + typecheck + UTF-8 + RPC + skill validator + npm audit 0;项目 metadata、私有 store、live Pi 三方一致
+- `pis env <name>` 默认拒绝向 stdout 输出凭据;`--out` 保持备份+原子写与终端脱敏,只有显式 `--reveal` 才输出真实值,且拒绝与 `--out` 同时使用
+- `pis restore` 先校验备份正文与元数据,再以独占随机临时文件原子替换;写入/rename 失败清理临时文件,损坏备份不修改 live 或 store
+- 项目多 Agent 任务预算从 8 提升到硬上限 16,实际并发仍保持 4;package-lock 根版本通过 npm 对齐到 1.2.0,旧实现计划标记为历史基线
+- 测试 92 个:86 pass / 6 个 POSIX 权限测试在 Windows skip
+- 收口阶段新披露的 `fast-uri` 3.0.0–3.1.4(GHSA-7p8r-x3mc-p8w7,dev 链 ajv 传递依赖):lockfile 内升到 3.1.5 并在干净安装沙箱复核,`pis npm audit` 恢复 0
+- 完成六阶段迁移审计:`pis npm audit` 0;`pi-workflow` 20/20 + typecheck + UTF-8 + RPC + skill validator 全过,audit 新报 undici 1 high/1 moderate(pi-coding-agent ≥0.75.4 上游依赖,修复需破坏性降级,列为上游残余);项目 metadata、私有 store、live Pi 三方一致(api/baseUrl/model/key/metadata 五等)
 
 ## [1.2.0] - 2026-07-26
 

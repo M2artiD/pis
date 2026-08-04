@@ -32,7 +32,7 @@ pi
 ```powershell
 pis add myoai sk-xxx https://relay.example.com/v1 --api openai-responses --models gpt-5.6-luna
 pis import-ccs --codex     # 或者直接把 cc-switch 里的 codex 类中转全部导进来
-pis env myoai              # openai 系 profile 导出的是 OPENAI_BASE_URL / OPENAI_API_KEY
+pis env myoai --out .env   # openai 系 profile 写入 OPENAI_BASE_URL / OPENAI_API_KEY
 ```
 
 注意:OpenAI 兼容网关的 baseUrl 通常需以 `/v1` 结尾(缺了会提示);模型名填中转实际提供的(如 `gpt-5.6-sol`、`grok-4.5`)。
@@ -60,7 +60,7 @@ pis env myoai              # openai 系 profile 导出的是 OPENAI_BASE_URL / O
 | `pis modify <name> <key> <url>` | 修改未挂载配置的 key/url |
 | `pis import-ccs [--codex] [--db path] [--dry-run]` | 从 cc-switch 导入:默认 claude 类(Anthropic 格式);`--codex` 导入 codex 类(OpenAI 格式,自动识别 responses/chat 协议,跨类型同名自动 `-oai` 后缀,同类同名多行优先 `is_current=1`) |
 | `pis ping [name]` | 反代连通性测试(全部或指定):HTTP 状态 + 延迟,任一不可达退出 1。注意可达≠可用(401/404 也计为可达,鉴权要发真实请求才知道) |
-| `pis env <name> [--out .env]` | 导出 ANTHROPIC_* 环境变量;`--out` 合并写入文件(备份+原子写,终端只显示脱敏值) |
+| `pis env <name> [--out .env \| --reveal]` | 默认拒绝明文 stdout;`--out` 合并写入文件(备份+原子写,终端脱敏),只有显式 `--reveal` 才输出真实值;两者不能同时使用 |
 | `pis restore` | 用最近备份回滚 `models.json` |
 | `pis doctor [--net]` | 只读体检:pi/配置/fd/rg/(可选)反代连通性 |
 
@@ -72,9 +72,9 @@ pis env myoai              # openai 系 profile 导出的是 OPENAI_BASE_URL / O
 
 - **只动自己的条目。** pis 在 `models.json` 里只增删自己创建的 provider(所有权登记在 `~/.pis/pis.json`),你手写的任何配置原样保留;同名冲突直接报错不覆盖。
 - **写前必备份。** 每次修改 `models.json`/`settings.json` 前自动备份到 `~/.pis/backups/`(保留最近 20 份),`pis restore` 一键回滚。
-- **原子写入。** 临时文件 + rename,不会留下写了一半的配置。
+- **原子写入。** 临时文件 + rename,不会留下写了一半的配置;`restore` 先校验备份,替换失败会清理临时文件并保留旧目标。
 - **热重载。** pi 的 `/model` 打开时会重新读 `models.json`,切换无需重启 pi;默认模型对新会话生效。
-- **key 存储与展示。** API key 明文存于 `~/.pis/pis.json` 与 `models.json`(与 cc-switch、pi 自身的 `auth.json` 同等安全级别,都在你的用户目录);但所有终端输出一律脱敏(`sk-1…abc`)。`--key '$MY_ENV'` 可存环境变量引用,pi 请求时才解析。
+- **key 存储与展示。** API key 明文存于 `~/.pis/pis.json` 与 `models.json`(与 cc-switch、pi 自身的 `auth.json` 同等安全级别,都在你的用户目录);默认终端输出脱敏(`sk-1…abc`)。`pis env --reveal` 是唯一显式明文导出入口,会进入终端回滚区或 CI 日志,仅在确实需要 stdout 管道时使用。`--key '$MY_ENV'` 可存环境变量引用,pi 请求时才解析。
 - **环境变量。** `PIS_HOME` 覆盖 pis 数据目录;`PI_CODING_AGENT_DIR` 与 pi 本体同名同义,测试/多环境隔离用。
 
 ## 与 cc-switch 的关系
@@ -99,10 +99,10 @@ npm run build:exe    # 产出 dist\pis.exe(~84 MB,内含 Node 运行时)
 
 ```powershell
 npm install       # 会自动装好 husky 钩子(prepare)
-npm test          # node:test,84 个测试,含真实 pi 的端到端(无 pi 自动跳过)
+npm test          # node:test,92 个测试,含真实 pi 的端到端(无 pi 自动跳过)
 ```
 
-架构:纯函数核心(`store/piconfig/ccswitch/mask`,零依赖)+ 原子 IO(`jsonfile`)+ CLI 层(`cli`/`interactive`,commander + chalk + @inquirer/prompts)。实现计划见 `docs/plans/2026-07-26-pis-v1.md`。
+架构:纯函数核心(`store/piconfig/ccswitch/mask`,零依赖)+ 原子 IO(`jsonfile`)+ CLI 层(`cli`/`interactive`,commander + chalk + @inquirer/prompts)。历史实现基线见 `docs/plans/2026-07-26-pis-v1.md`;该计划已完成,当前行为以 README、CHANGELOG 和测试为准。
 
 提交规范:**Angular commit**(`feat(scope): …` / `fix:` / `build:` / `docs:` …),由 commitlint(`@commitlint/config-angular`)+ husky 的 commit-msg 钩子强制,不合规的提交会被直接拒绝。
 

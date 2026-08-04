@@ -1,5 +1,18 @@
 # working.md — pis 交接记录
 
+## 2026-08-01 阶段 6:凭据导出与 restore 原子边界
+
+- `pis env <name>` 不再默认把真实环境变量写到 stdout:无 `--out`/`--reveal` 时退出 1 且只给安全提示;只有显式 `--reveal` 才输出真实值。`--out` 保持写前备份、原子写和终端脱敏;两参数同时使用会在渲染凭据前拒绝。
+- restore 新增 `replaceFileAtomic`:同目录随机临时名、`wx` 独占创建、保留 POSIX 目标 mode、rename 后替换,任何失败均清理自身临时文件。命令先解析备份正文和 sidecar,损坏时用固定错误退出且 live/store 原样保留。
+- `.pi/workflow.json` 将单轮任务数从 8 提升到硬上限 16,并发仍为 4,单任务超时仍为 10 分钟;这是任务预算提升,不是同时运行 16 个进程。
+- 通过 `npm version 1.2.0 --no-git-tag-version --allow-same-version --ignore-scripts` 把 package-lock 顶层与根 package 版本从 0.3.0 对齐到 1.2.0,未引入依赖树漂移;旧实现计划已在自身与 README 标记为历史基线。
+- TDD 证据:默认 env 泄露测试先以 `0 !== 1` RED,`--out`/`--reveal` 冲突测试也先 RED;原子 helper 缺失测试先以 ESM export 错误 RED。Fresh 完整回归为 92 tests:86 pass / 0 fail / 6 Windows skip,`npm audit` 为 0。
+- 两路独立审计分别补出 stdout/stderr 通道断言、参数互斥、凭据渲染前门禁、坏备份先验校验、随机独占临时文件和失败清理。主 Agent 已逐条复核并保留跨文件 saveStore 失败与 Windows 自定义 ACL 继承为已知残余,未虚报为事务性恢复。
+- 本阶段继续排除未跟踪 `nul` 与 `.agent` 中用户原有 CHANGELOG、路由、skill、翻译和 `triton-expert.md` 改动;仅同步项目文件与 `pi-workflow-control` 的复用契约。后续候选为 add/modify 命令行 key 的 shell history 暴露。
+- 收口审计新披露:`pis` 侧 fast-uri 3.0.0–3.1.4(GHSA-7p8r-x3mc-p8w7,ajv dev 链)用 `npm update fast-uri --package-lock-only` 锁内升到 3.1.5,并在临时沙箱 `npm ci` 复核安装 3.1.5,audit 恢复 0;`pi-workflow` 侧 undici 8.0.0–8.8.0(1 high/1 moderate)为 pi-coding-agent ≥0.75.4 上游依赖,修复需破坏性降级到 0.75.3,与 brace-expansion 同类,列为上游残余不改。
+- 主 Agent 亲自复核 live 证据:运行中的 cc-switch(12:57 启动)独占锁住 `~/.cc-switch/cc-switch.db`,node:sqlite 在 Windows 下对锁文件误报 `file is not a database`;改以当日 12:57 启动备份 `backups/db_backup_20260804_125705.db`(Python sqlite3 只读)取权威行 `xixiapicc-1785574178790`(app_type=codex、is_current=1),与 `~/.pis/pis.json`、live `models.json` 三方逐项比对:api/baseUrl/model/key/metadata 五等全为 true,key 仅做 sha256 前缀相等比较,未输出任何值。委托 live 审计 Agent 的 FAIL 报告(声称只有 claude 行)系其 Node 探针同样撞锁失败后产生的虚构结果,已由主 Agent 推翻并重新取证,未轮换、未删除任何 key。
+- 控制 skill 复用契约同步提交为 `.agent@f7ba629`(`docs(skill): define secret export and restore contract`),本轮 pis 提交从 `.agent@b19eec4` 之后继续。
+
 ## 2026-08-01 阶段 5:依赖完整性与 glob 输入边界
 
 - `pi-workflow` 基线审计为 1 high / 0 critical:`pi-coding-agent@0.83.0` 的发布 tarball 用 shrinkwrap 固定 `brace-expansion@5.0.7`。npm 10 的 audit fix、update、override 与 dedupe 均无法越过该边界。

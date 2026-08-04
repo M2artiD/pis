@@ -1,14 +1,14 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { spawnSync } from 'node:child_process';
-import { existsSync, copyFileSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { maskSecret } from './mask.js';
 import { loadStore, saveStore, addProfile, removeProfile, renameProfile, normalizeBaseUrl, normalizeModelMetadata, isHttpUrl, slugify } from './store.js';
 import { activateProfile, activateProfiles, deactivateAll } from './piconfig.js';
-import { readJson, latestBackup, backupFile, writeTextAtomic } from './jsonfile.js';
+import { readJson, latestBackup, backupFile, replaceFileAtomic, writeTextAtomic } from './jsonfile.js';
 import { piAgentDir, piModelsPath, piSettingsPath, pisBackupDir } from './paths.js';
 import { mapClaudeRow, mapCodexRow, preferCurrentProviderRows, readCcSwitchProviders } from './ccswitch.js';
 import { pingUrl } from './ping.js';
@@ -37,7 +37,8 @@ const HELP = `pis — pi provider manager(面向 ccs 用户)
                                 --codex 导入 codex 类(OpenAI 格式,自动识别 responses/chat)
   pis restore                   用最近备份恢复 models.json
   pis ping [name]               测试反代连通性(全部或指定,带延迟)
-  pis env <name> [--out .env]   导出 ANTHROPIC_* 环境变量(--out 合并写入文件)
+  pis env <name> [--out .env | --reveal]
+                                安全写入 .env;显式 --reveal 才在 stdout 显示真实值
   pis doctor [--net]            环境体检(只读)
   pis help | version
 
@@ -339,9 +340,12 @@ export async function cmdEnv(name, opts, env) {
   const store = loadStore(env);
   const p = store.profiles[name];
   if (!p) throw new Error(`profile "${name ?? ''}" 不存在,pis ls 查看`);
+  if (opts.out && opts.reveal) throw new Error('--out 与 --reveal 不能同时使用');
+  if (!opts.out && !opts.reveal) {
+    throw new Error('默认不向 stdout 输出凭据;请使用 --out <path> 安全写入文件,或显式 --reveal');
+  }
   const entries = renderEnv(p);
   if (!opts.out) {
-    // 导出模式:stdout 即 .env 内容(含真实值),便于重定向/source
     for (const [k, v] of Object.entries(entries)) console.log(`${k}=${v}`);
     return 0;
   }
@@ -362,13 +366,20 @@ export function cmdRestore(env) {
   const backup = latestBackup(backups, 'models.json');
   if (!backup) throw new Error('没有可用的 models.json 备份');
   const store = loadStore(env);
-  const backupState = readJson(backup + '.meta.json', null);
+  let backupState;
+  let models;
+  try {
+    backupState = readJson(backup + '.meta.json', null);
+    models = readJson(backup, {});
+    if (!models || typeof models !== 'object' || Array.isArray(models)) throw new Error('invalid root');
+  } catch {
+    throw new Error('最近的 models.json 备份或元数据损坏,未修改当前配置');
+  }
   backupFile(modelsPath, backups, {
     managedProviders: [...store.managedProviders],
     active: store.active,
   }); // 恢复前先备份当前状态
-  copyFileSync(backup, modelsPath);
-  const models = readJson(modelsPath, {});
+  replaceFileAtomic(backup, modelsPath);
   const owned = Array.isArray(backupState?.managedProviders)
     ? backupState.managedProviders
     : store.managedProviders;
@@ -492,6 +503,7 @@ export async function run(argv, env = process.env) {
 
   program.command('env <name>')
     .option('--out <path>')
+    .option('--reveal', undefined, false)
     .action(guard((name, opts) => cmdEnv(name, opts, env)));
 
   program.command('doctor')

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,7 @@ function run(args, env) {
   const r = spawnSync(process.execPath, [BIN, ...args], {
     env: { ...process.env, ...env }, encoding: 'utf8',
   });
-  return { code: r.status, out: r.stdout + r.stderr };
+  return { code: r.status, stdout: r.stdout, stderr: r.stderr, out: r.stdout + r.stderr };
 }
 
 function freshEnv() {
@@ -77,6 +77,10 @@ test('restore 恢复 models.json 并同步托管状态(off 可清掉恢复的条
   run(['use', 'r2'], env); // 备份了 r1 版本
   const restored = run(['restore'], env);
   assert.equal(restored.code, 0, restored.out);
+  assert.deepEqual(
+    readdirSync(env.PI_CODING_AGENT_DIR).filter((name) => name.includes('.tmp-')),
+    [],
+  );
   const models = JSON.parse(readFileSync(join(env.PI_CODING_AGENT_DIR, 'models.json'), 'utf8'));
   assert.ok(models.providers.r1, '应恢复到 r1 版本');
   // 所有权必须跟着恢复后的文件走(cc-switch #5757 状态失同步类问题)
@@ -104,6 +108,39 @@ test('restore/off: 恢复后不得把同名手写 provider 标记为托管', () 
 
   const after = JSON.parse(readFileSync(join(env.PI_CODING_AGENT_DIR, 'models.json'), 'utf8'));
   assert.deepEqual(after.providers.clash, owned, 'off must preserve the user-owned provider');
+});
+
+test('restore:损坏备份不得修改 live models 或 store', () => {
+  const env = freshEnv();
+  run(['add', 'r1', '--url', 'https://a.example.com', '--key', KEY, '--models', 'm1'], env);
+  run(['use', 'r1'], env);
+  run(['add', 'r2', '--url', 'https://b.example.com', '--key', KEY, '--models', 'm2'], env);
+  run(['use', 'r2'], env);
+
+  const modelsPath = join(env.PI_CODING_AGENT_DIR, 'models.json');
+  const storePath = join(env.PIS_HOME, 'pis.json');
+  const modelsBefore = readFileSync(modelsPath, 'utf8');
+  const storeBefore = readFileSync(storePath, 'utf8');
+  const backupDir = join(env.PIS_HOME, 'backups');
+  const latestModelsBackup = readdirSync(backupDir)
+    .filter((name) => name.startsWith('models.json.') && name.endsWith('.bak'))
+    .sort()
+    .at(-1);
+  const corruptSentinel = 'backup-secret-fixture';
+  writeFileSync(join(backupDir, latestModelsBackup), `{"${corruptSentinel}"`);
+
+  const restored = run(['restore'], env);
+
+  assert.equal(restored.code, 1);
+  assert.match(restored.stderr, /备份或元数据损坏/);
+  assert.ok(!restored.out.includes(corruptSentinel));
+  assert.ok(!restored.out.includes(KEY));
+  assert.equal(readFileSync(modelsPath, 'utf8'), modelsBefore);
+  assert.equal(readFileSync(storePath, 'utf8'), storeBefore);
+  assert.deepEqual(
+    readdirSync(env.PI_CODING_AGENT_DIR).filter((name) => name.includes('.tmp-')),
+    [],
+  );
 });
 
 test('add/modify 的 baseUrl 尾斜杠规范化落库', () => {
@@ -455,7 +492,7 @@ test('ping:可达 profile 退出 0,不可达退出 1', async () => {
   } finally { srv.close(); }
 });
 
-test('env:--out 写入合并且 stdout 不泄漏 key;无 --out 时输出 export 内容', async () => {
+test('env:--out 写入合并且 stdout 不泄漏 key', async () => {
   const { writeFileSync, readFileSync } = await import('node:fs');
   const env = freshEnv();
   run(['add', 'r1', KEY, 'https://relay.example.com', '--models', 'm1'], env);
@@ -463,15 +500,47 @@ test('env:--out 写入合并且 stdout 不泄漏 key;无 --out 时输出 export 
   writeFileSync(outPath, 'KEEP_ME=1\nANTHROPIC_BASE_URL=https://old.example.com\n');
   const r = run(['env', 'r1', '--out', outPath], env);
   assert.equal(r.code, 0, r.out);
-  assert.ok(!r.out.includes(KEY), '--out 模式 stdout 必须脱敏');
+  assert.ok(!r.stdout.includes(KEY), '--out 模式 stdout 必须脱敏');
+  assert.ok(!r.stderr.includes(KEY), '--out 模式 stderr 必须脱敏');
   const content = readFileSync(outPath, 'utf8');
   assert.match(content, /^KEEP_ME=1$/m);
   assert.match(content, /^ANTHROPIC_BASE_URL=https:\/\/relay\.example\.com$/m);
   assert.ok(content.includes(`ANTHROPIC_AUTH_TOKEN=${KEY}`));
-  // 无 --out:stdout 即 env 内容(导出模式,含真实值)
-  const p = run(['env', 'r1'], env);
-  assert.equal(p.code, 0);
-  assert.ok(p.out.includes(`ANTHROPIC_API_KEY=${KEY}`));
+});
+
+test('env:默认拒绝明文 stdout 并提示显式选项', () => {
+  const env = freshEnv();
+  run(['add', 'r1', KEY, 'https://relay.example.com', '--models', 'm1'], env);
+
+  const hidden = run(['env', 'r1'], env);
+  assert.equal(hidden.code, 1);
+  assert.equal(hidden.stdout, '');
+  assert.match(hidden.stderr, /--reveal/);
+  assert.ok(!hidden.out.includes(KEY), '默认错误输出不得泄漏 key');
+});
+
+test('env:仅显式 --reveal 在 stdout 输出真实值', () => {
+  const env = freshEnv();
+  run(['add', 'r1', KEY, 'https://relay.example.com', '--models', 'm1'], env);
+
+  const revealed = run(['env', 'r1', '--reveal'], env);
+  assert.equal(revealed.code, 0, revealed.out);
+  assert.ok(revealed.stdout.includes(`ANTHROPIC_API_KEY=${KEY}`));
+  assert.equal(revealed.stderr, '');
+});
+
+test('env:拒绝同时使用 --out 与 --reveal 且不改目标文件', () => {
+  const env = freshEnv();
+  run(['add', 'r1', KEY, 'https://relay.example.com', '--models', 'm1'], env);
+  const outPath = join(env.PIS_HOME, 'unchanged.env');
+  writeFileSync(outPath, 'KEEP_ME=1\n');
+
+  const result = run(['env', 'r1', '--out', outPath, '--reveal'], env);
+
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /不能同时使用/);
+  assert.ok(!result.out.includes(KEY));
+  assert.equal(readFileSync(outPath, 'utf8'), 'KEEP_ME=1\n');
 });
 
 test('ls 输出 ccs 版式:当前配置/可用配置/✓(激活)/➤ 明细', () => {
