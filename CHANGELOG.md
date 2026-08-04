@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased] - 2026-08-04
+
+- `@qiyan/pi-workflow` 0.3.0:完成门从信任模型改为独立 verifier。`.pi/workflow.json` 的 `completion.requirements`(schemaVersion 1,≤32 条)为唯一完成来源,六类 requirement(command/file/review/secret-scan/git-scope/live-equality)全部由 verifier 自行计算 verdict;模型 summary/evidence 只作为 redacted+sha256 的 display-only claims,永不满足 requirement
+- legacy `completion.commands` 在 requirements 缺失时 coerce,两者同时存在 → SCHEMA_VERSION,均缺失 → MANIFEST_MISSING
+- 完成协议:全部通过 → 独占 `completion.claimed`(wx)→ state.json DONE(round-state 冲突规则)→ 原子 completion.json;失败 → VERIFY_FAILED、无 claim/DONE/terminate,落 FAIL verdict
+- 独立安全审查后加固:secret-scan 4 MiB 总预算 + ReDoS 嵌套量词拒绝、读后 size 复核、redact 扩展(AKIA/JWT/ghp_/github_pat_/xoxb-/40-hex)、win32 大小写折叠路径围栏与 ADS 冒号拒绝、随机独占原子写、ANSI 转义审批提示
+- 验证:`pi-workflow` 55 pass / 0 fail / 1 Windows skip,typecheck、UTF-8、RPC smoke 全过;共享同步提交 `.agent@75b3bec`
+
 ## [Unreleased] - 2026-08-01
 
 - 新增 `pis stack <names...> [--default name]`:原子写入多个托管 provider,为 Pi 多 Agent 的跨模型分工提供配置底座

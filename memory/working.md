@@ -1,5 +1,16 @@
 # working.md — pis 交接记录
 
+## 2026-08-04 阶段 7:completion manifest + 独立 verifier
+
+- `workflow_complete` 不再信任模型:`.pi/workflow.json` 的 `completion.requirements`(schemaVersion 1,≤32 条)是唯一完成来源,所有 verdict 由 verifier 计算;legacy `completion.commands` 在 requirements 缺失时 coerce(两者都有 → SCHEMA_VERSION,都没有 → MANIFEST_MISSING;schemaVersion 非 1 → SCHEMA_VERSION)。
+- 六类 requirement:`command`(argv-only、stdout/stderr 仅存 sha256、expectedExitCode)、`file`(regular 文件、size 上限 1 MiB/硬限 16 MiB、expect:missing、sha256 证据)、`review`(外部 reviewer 证据 JSON,verdict/reviewer 匹配)、`secret-scan`(scope git diff HEAD 或 paths,默认/自定义 pattern)、`git-scope`(changed paths 须在 allowedPaths 前缀内,subdir/exact)、`live-equality`(stdout sha256 与 expectedHash 相等)。
+- 完成协议:全部通过 → `completion.claimed` 独占(wx)→ state.json DONE(round-state 冲突:异 runId RUNNING 不覆盖、同 runId 终态 LOCKED)→ 原子写 completion.json;失败 → VERIFY_FAILED 抛错、无 claim/DONE/terminate,但落 FAIL 版 completion.json。模型 summary/evidence 是 display-only claims(redact + sha256)。
+- 审批门:仅可执行类(command/live-equality)在 headless 且无 `PI_WORKFLOW_ALLOW_GATES=1` 时拦截,只读类型不提示;TUI 提示渲染已做 ANSI/控制字符转义。
+- 安全加固(Agent C 独立 review 后):secret-scan 总量 4 MiB 预算 + git diff 截断、pattern 嵌套量词 ReDoS 拒绝、读后 size 复核(TOCTOU)、redact 扩展 AKIA/JWT/ghp_/github_pat_/xoxb-/40-hex、win32 大小写折叠路径围栏 + 冒号(ADS)拒绝、atomicWrite 随机临时名 + wx + fsync、readBoundedFile 先 stat 后限量读。
+- TDD 证据:`pi-workflow` 55 pass / 0 fail / 1 Windows skip(symlink),TypeScript、UTF-8、RPC smoke(33 commands/resources,risk gate 126)全过;typecheck 引入后先 4 fail 修到 0。legacy 两条 completion 测试保持绿(details.gates 只含可执行类)。
+- 审计:Agent C 出 1 HIGH(H1 无上限 git diff + ReDoS)、6 MED、7 LOW/INFO → H1/M1/M2/M3/M4/L1/L2/L4/L6 已修;L3(claimed 对 runId 盲,设计即 LOCKED)、L5(git status 引号解析)与 I 级观察保留为已知边界。
+- 共享同步:`.agent/pi-workflow` 已提交 `.agent@75b3bec`(`feat(wr): verifier-completed completion manifest with independent gates`),本轮 pis 提交从该 ID 之后继续,继续排除用户 CHANGELOG/路由/skill/翻译/`triton-expert.md` 与 `nul`;undici 上游残余仍只报告不改。
+
 ## 2026-08-01 阶段 6:凭据导出与 restore 原子边界
 
 - `pis env <name>` 不再默认把真实环境变量写到 stdout:无 `--out`/`--reveal` 时退出 1 且只给安全提示;只有显式 `--reveal` 才输出真实值。`--out` 保持写前备份、原子写和终端脱敏;两参数同时使用会在渲染凭据前拒绝。
