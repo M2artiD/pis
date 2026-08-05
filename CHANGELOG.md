@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased - 2026-08-05 Stage 9 Wave 1 closure
+
+- Synced the A07 bounded run-record consumer fix from `stage9/w1@7aba0e8`: persisted run JSON is capped at 1 MiB and read through a file descriptor; oversized or malformed records are ignored.
+- Synced shared workflow contract/docs from `.agent@a70d375` (`pi-workflow-control` and changelog).
+- Fresh evidence: `stage9/w1` has 143 tests / 137 pass / 0 fail / 6 Windows skip, executable build and `npm audit --omit=dev` (0 vulnerabilities); `pi-workflow` has 94 tests / 92 pass / 0 fail / 2 Windows skip under Corepack npm 12.0.2, typecheck, UTF-8, and RPC smoke all pass.
+
 ## [Unreleased] - 2026-08-05(阶段 9 Wave 1)
 
 - Wave 1 headless service 核心(A05–A10)全部落地并经主 Agent复核,代码位于 worktree `stage9/w1`(branch `stage9/w1`),实现提交 `198d857`,安全复核提交 `221287d`;pi-workflow 仓库零改动(纯只读消费)。

@@ -1,5 +1,13 @@
 # CURRENT_CONTEXT — pis
 
+## 2026-08-05 Wave 1 closure (authoritative handoff)
+
+- Stage 9 consumer fix is `stage9/w1@7aba0e8`: A07 run-record reads are descriptor-bounded with a 1 MiB cap; oversized and malformed records are unavailable rather than parsed.
+- Shared workflow contract sync is `.agent@a70d375`: `pi-workflow-control` now documents the same run-record read limit. `.agent` user-existing changes remain untouched.
+- Verification evidence: `stage9/w1` `npm test` = 143 / 137 pass / 0 fail / 6 Windows skip; `npm run build:exe`; `npm audit --omit=dev` = 0; `dist/pis.exe --version` and `--help`; no-NUL scan and `git diff --check` pass. `pi-workflow` under Corepack npm 12.0.2 = 94 / 92 pass / 0 fail / 2 skip; typecheck, UTF-8, and RPC smoke (33 commands/resources, risk gate 126) pass.
+- Git boundary: `stage9/w1` is clean on branch `stage9/w1`; `.agent` retains only the user's pre-existing modifications/untracked skill files; this `pis` synchronization is scoped to the three handoff documents.
+- Remaining Wave 2 work is unchanged: A11 routing, approval UI, IPC identity/payload validation, resume argv/session parameters, absolute Pi executable policy, cross-process run-write coordination, and Electron `dist/pis-desktop.exe`/preload CJS.
+
 一页纸现状(2026-08-05):
 
 - **是什么:** 面向 ccs/cc-switch 用户的 pi coding agent 供应商管理器,反代一键接入。仓库:`C:\Users\qiyan\Desktop\pi\pis`(git main 分支)。

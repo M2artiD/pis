@@ -1,5 +1,12 @@
 # working.md — pis 交接记录
 
+## 2026-08-05 Stage 9 Wave 1 closure
+
+- A07 run-record hardening landed in `stage9/w1@7aba0e8`: `RUN_RECORD_CAP` is 1 MiB, reads use an fd and bounded size, and oversized/malformed records are ignored.
+- `.agent@a70d375` records the shared `pi-workflow-control` contract update. No user-existing `.agent` skill/routing changes were staged.
+- Fresh checks: stage9 `npm test` 143/137/0/6, build:exe, audit (0 vulnerabilities), executable smoke, UTF-8/NUL and diff checks; pi-workflow via Corepack npm 12.0.2 `npm test` 94/92/0/2, typecheck, UTF-8 and RPC smoke 33/risk 126.
+- Next: Wave 2 remains A11 routing, approval UI, IPC identity/payload validation, resume argv/session parameters, Pi executable absolute-path policy, cross-process runs write coordination, and Electron packaging/preload CJS.
+
 ## 2026-08-05 阶段 9 Wave 1:headless service 核心(A05–A10)
 
 - 代码全部落在 worktree `stage9/w1`(branch `stage9/w1`,自 `346520b` 切出,路径 `C:\Users\qiyan\Desktop\pi\stage9-w1`);主实现提交 `198d857`,本轮安全复核提交 `221287d`;与 pi-workflow 的契约只读消费,pi-workflow 仓库零改动。
