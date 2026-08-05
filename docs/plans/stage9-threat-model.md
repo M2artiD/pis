@@ -7,7 +7,7 @@
 | 资产 | 位置 | 机密性 | 完整性 | 可用性 |
 |---|---|---|---|---|
 | provider API keys / tokens | `~/.pis/pis.json`、`~/.pi/agent/models.json`、`~/.pis/backups/` | ★★★ | 高 | 中 |
-| 项目 workflow 状态 | `<project>/.pi/state.json`、completion 文件 | 低 | ★★★(verdict 可信) | 中 |
+| 项目 workflow 状态 | `<project>/.pi/workflow/state.json`、completion 文件 | 低 | ★★★(verdict 可信) | 中 |
 | journal / evidence 链 | `<project>/.pi/`、`~/.pis/runs/` | 低(脱敏) | 中(来源校验) | 中 |
 | 用户提示词/项目代码 | 项目目录 | 中(不跨进程外发) | 高 | 高 |
 | GUI 会话 | 本机内存 | 中 | 高 | — |

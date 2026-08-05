@@ -1,5 +1,15 @@
 # working.md — pis 交接记录
 
+## 2026-08-05 阶段 9 Wave 1:headless service 核心(A05–A10)
+
+- 代码全部落在 worktree `stage9/w1`(branch `stage9/w1`,自 `346520b` 切出,路径 `C:\Users\qiyan\Desktop\pi\stage9-w1`);与 pi-workflow 的契约只读消费,pi-workflow 仓库零改动。
+- 交付模块:A05 `src/service/index.js`(组合根 facade,无 Electron 依赖,可被 GUI main 托管或 `pis service` 独立托管)、A06 `src/service/providers.js`(list/current/getStack/show/ping/add/use/setStack/metadata/off/remove/rename/modify/importCcSwitch/restore/doctor,maskedProfile 永不回传 apiKey)、A07 `src/harness/runs/`(run 记录 `~/.pis/runs/<runId>.json` + lease(同 owner 复活可重取/异 owner 60s 过期接管)+ start/pause(win32 不支持优雅暂停,明示)/resume/cancel/poll + 状态派生)、A08 `src/harness/pi-client/`(spawnPi argv 数组 + env 白名单 + detached、GATE_BLOCK_MARKER 与 completion-gate.ts:75 逐字一致、state/completion 权威路径 `.pi/workflow/`)、A09 `src/harness/session/`(只读 manifest/evidence jsonl/心跳,绝不写)、A10 `src/ipc/`(channels.js 通道契约 + dispatch 路由;stdio.js `pis service` daemon 行协议 + handleFrame 解耦)。
+- **实测核验(修正 wave 0 文档):** 权威状态文件是 `<project>/.pi/workflow/state.json`(round-state.ts:118)与 `.pi/workflow/completion.json`/`completion.failed.json`(manifest.ts:744),**不是** architecture §5.2 写的 `.pi/state.json`;architecture 文档已在收口时修正。evidence ledger = `.pi/workflow/evidence-<pid>.jsonl`(evidence-ledger.ts:27),JSONL 行协议按 §5.2 仍不承诺为信号。
+- **独立 review(23 项清单)后修复,全部有测试锚定:** ①approval 审计(HIGH):`waiting_approval` 直接恢复=隐式批准,必落账 grant 再消费(单次许可不绕过,`consumePendingGrant` 落账);②spawn 失败(HIGH):`attachChildHandlers` 挂 'error',结构化落账为 failed 不崩 daemon(`definitely-not-a-real-bin` 测试);③cancel/close 竞态:cancelled/spawn-failed 定局后 close 不再覆写(exitCode 保持 SIGTERM);④run 记录改 `writeTextAtomic` 原子写(NFR-2.1);⑤resume 前 pidAlive 存活检查,上次 attempt 活着拒绝并发(T-5);⑥start 校验 manifest schemaVersion(提供则必须 1);⑦DONE 无 PASS 徽章→failed(FR-4.4);⑧PROVIDERS_IMPORT 补齐 dispatch;⑨stdio LINE_CAP 注释诚实化(readline 先缓冲,阈值非上限);⑩evidence 单文件 4 MiB 有界读;⑪stdout EPIPE 容错;⑫cap 保头截断(gate marker 不丢);⑬logDir 改 `join(pisHome,'logs')`;⑭rejected run 不可 resume。未修(LOW,入 Wave 2 台账):approve requirementId 不校验、detectPi shell 引号脆、detached 孤儿孙进程(接受)、renewLease 每 poll 重写、双进程并发写竞争策略(§5.4)。
+- 测试:全量 **137 tests / 131 pass / 0 fail / 6 Windows skip**。runs 测试用 `test/fixtures/fake-pi.cjs` 假 Pi 子进程(mode 由 `FAKE_PI_MODE` 驱动:done/gate-block/crash/run/big-stderr);`node --test` 默认会扫 test/ 下所有文件当测试跑,fixture 曾以 cwd=仓库根污染 `.pi/workflow`——test script 已改为 `node --experimental-sqlite --test "test/*.test.js"`。
+- daemon 端到端:真实 `pis service` 进程(真管道)greeting + `settings.get` 帧往返通过。PS 陷阱:`$home` 是只读自动变量、RedirectStandardInput 需文件先存在、文件重定向追加不被 readline 感知(真管道才能验证行协议)。
+- 遗留决策给 Wave 2:路由域(A11 routes)与 approval UI 面未接(GUI 未开工)、resume 的 argv 会话参数是 TODO(waiting .agent 扩展 A09 核验后固化为常量)、`~/.pis/runs` 双进程并发写策略、`dist/pis-desktop.exe` 打包与 Electron preload CJS。
+
 ## 2026-08-05 阶段 9 Wave 0:桌面控制面产品契约(文档)
 
 - 目标:把 Pi workflow 变成"可操作、可恢复、可审计"的桌面控制产品。三条不可动摇边界:①Pi 不重写(唯一执行引擎);②pi-workflow 不塞 GUI 代码(纯客户端消费);③明文 key 不进界面/日志/ledger/Git/终端。产物:`dist/pis-desktop.exe`(Electron GUI + 本地 service/IPC + provider/stack 管理 + Pi 子进程 → @qiyan/pi-workflow)。

@@ -170,8 +170,8 @@ service 重启:runs 目录扫描 → 每 run 按磁盘状态重 attach;无孤儿
 | `~/.pis/backups/` | 每次写前快照 | service |
 | `~/.pis/runs/<runId>.json` | run 记录(项目、状态、pid、attempts、crashed 标记) | harness/runs |
 | `~/.pi/agent/models.json` | 激活 stack(热加载) | service |
-| `<project>/.pi/state.json` | pi-workflow 状态(不变) | pi-workflow |
-| `<project>/.pi/completion.json` | verdict(不变) | pi-workflow verifier |
+| `<project>/.pi/workflow/state.json` | pi-workflow 状态(不变;权威路径,wave 1 实测核验) | pi-workflow |
+| `<project>/.pi/workflow/completion.json`(`.failed.json`) | verdict(不变) | pi-workflow verifier |
 | `~/.pis/logs/` | sanitized GUI/service 日志 | service(logger) |
 
 ## 8. 测试策略
