@@ -22,3 +22,15 @@
 - **依赖完整性:** `pi-workflow` 通过 Corepack 固定 npm 12.0.2,将 Pi 0.83.0 的本地 `brace-expansion` 实际解析为 5.0.9;旧 npm 被 `devEngines` 拒绝。当前 audit 余项为 `pi-coding-agent` 上游 `undici`(1 high/1 moderate,修复需破坏性降级,与 brace-expansion 同类上游边界);全局 Pi CLI 仍带上游 shrinkwrap 的 5.0.7,继续由 `defaultProjectTrust=ask`、64 KiB 普通 Agent 文件上限、frontmatter 类型检查、非 pattern model 引用和精确 resource 路径降低暴露面。
 - **安全收口:** `pis env` 默认拒绝明文 stdout,显式 `--reveal` 才允许;`--out` 继续安全写文件。restore 会先验证备份再原子替换,失败清理临时文件且不污染 live。项目任务预算为 16,并发保持 4;根 lock 版本已与 package 1.2.0 对齐,fast-uri 3.1.5 已锁内升级,`pis npm audit` 0。
 - **Wave 1 安全收口:** service/IPC 不回传导入明文 key;Pi、diagnostic、doctor 子进程使用显式安全环境;state/completion/session/run 读取有界且路径校验;attempt close/error 按 child+attempt 身份收敛。**后续候选:** A11 路由与 approval UI、IPC 身份/payload 校验、resume argv/会话参数、Pi executable 绝对路径、双进程 runs 写竞争、Electron `dist/pis-desktop.exe`/preload CJS;另保留 add/modify 命令行 key 历史暴露、Pi 上游修复版升级和 DeepSeek 402 余额复测。
+## 2026-08-05 Wave 2A authoritative handoff
+
+- Stage 9 headless consumer is committed at `stage9/w1@6d748bd`(worktree `C:\Users\qiyan\Desktop\pi\stage9-w1` 或同仓库 stage9-* worktree 规则)。
+- Routes are project-scoped, exact `provider/model`, atomically written with backups; IPC now covers routes/evidence/approval history/provider restore/backups; readers are bounded and reject symlink inputs.
+- Current verification: pis 148 tests / 142 pass / 0 fail / 6 Windows skip; pi-workflow 95 / 93 pass / 0 fail / 2 Windows skip; typecheck, audit, diff check, and desktop static smoke pass.
+- Wave 2B implemented Electron main/preload/renderer and `dist/pis-desktop.exe`; user-existing `.agent` files remain preserved.
+## 2026-08-05 Wave 2B closure
+
+- Electron desktop consumer is implemented under `stage9-w1/desktop/` with a sandboxed main/preload boundary and strict service IPC. The renderer only receives masked provider data and sanitized evidence.
+- `stage9-w1/package.json` includes `desktop/` in its npm package boundary; `.pi/workflow.json` independently verifies the large `dist/pis-desktop.exe` with a bounded size/existence command and allows desktop source paths.
+- Fresh verification: stage9 pis 148 / 142 pass / 0 fail / 6 Windows skip; `npm audit --audit-level=high` 0; pi-workflow 95 / 93 pass / 0 fail / 2 skip; typecheck/UTF-8/RPC, package dry-run, static smoke, build, and 5-second packaged startup smoke pass.
+- Remaining risk: the Electron cache path is a build acceleration only; a clean machine still needs network access to download the pinned Electron 43.3.0 artifact with normal TLS verification.

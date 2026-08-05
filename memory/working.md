@@ -9,7 +9,7 @@
 
 ## 2026-08-05 阶段 9 Wave 1:headless service 核心(A05–A10)
 
-- 代码全部落在 worktree `stage9/w1`(branch `stage9/w1`,自 `346520b` 切出,路径 `C:\Users\qiyan\Desktop\pi\stage9-w1`);主实现提交 `198d857`,本轮安全复核提交 `221287d`;与 pi-workflow 的契约只读消费,pi-workflow 仓库零改动。
+- 代码全部落在 worktree `stage9/w1`(branch `stage9/w1`,自 `346520b` 切出,路径 `C:\Users\qiyan\Desktop\pi\stage9-w1`,仅本机记录);主实现提交 `198d857`,本轮安全复核提交 `221287d`;与 pi-workflow 的契约只读消费,pi-workflow 仓库零改动。
 - 交付模块:A05 `src/service/index.js`(组合根 facade,无 Electron 依赖,可被 GUI main 托管或 `pis service` 独立托管)、A06 `src/service/providers.js`(list/current/getStack/show/ping/add/use/setStack/metadata/off/remove/rename/modify/importCcSwitch/restore/doctor,maskedProfile 永不回传 apiKey)、A07 `src/harness/runs/`(run 记录 `~/.pis/runs/<runId>.json` + lease(同 owner 复活可重取/异 owner 60s 过期接管)+ start/pause(win32 不支持优雅暂停,明示)/resume/cancel/poll + 状态派生)、A08 `src/harness/pi-client/`(spawnPi argv 数组 + env 白名单 + detached、GATE_BLOCK_MARKER 与 completion-gate.ts:75 逐字一致、state/completion 权威路径 `.pi/workflow/`)、A09 `src/harness/session/`(只读 manifest/evidence jsonl/心跳,绝不写)、A10 `src/ipc/`(channels.js 通道契约 + dispatch 路由;stdio.js `pis service` daemon 行协议 + handleFrame 解耦)。
 - **实测核验(修正 wave 0 文档):** 权威状态文件是 `<project>/.pi/workflow/state.json`(round-state.ts:118)与 `.pi/workflow/completion.json`/`completion.failed.json`(manifest.ts:744),**不是** architecture §5.2 写的 `.pi/state.json`;architecture 文档已在收口时修正。evidence ledger = `.pi/workflow/evidence-<pid>.jsonl`(evidence-ledger.ts:27),JSONL 行协议按 §5.2 仍不承诺为信号。
 - **独立 review(23 项清单)后修复,全部有测试锚定:** ①approval 审计(HIGH):`waiting_approval` 直接恢复=隐式批准,必落账 grant 再消费(单次许可不绕过,`consumePendingGrant` 落账);②spawn 失败(HIGH):`attachChildHandlers` 挂 'error',结构化落账为 failed 不崩 daemon(`definitely-not-a-real-bin` 测试);③cancel/close 竞态:cancelled/spawn-failed 定局后 close 不再覆写(exitCode 保持 SIGTERM);④run 记录改 `writeTextAtomic` 原子写(NFR-2.1);⑤resume 前 pidAlive 存活检查,上次 attempt 活着拒绝并发(T-5);⑥start 校验 manifest schemaVersion(提供则必须 1);⑦DONE 无 PASS 徽章→failed(FR-4.4);⑧PROVIDERS_IMPORT 补齐 dispatch;⑨stdio LINE_CAP 注释诚实化(readline 先缓冲,阈值非上限);⑩evidence 单文件 4 MiB 有界读;⑪stdout EPIPE 容错;⑫cap 保头截断(gate marker 不丢);⑬logDir 改 `join(pisHome,'logs')`;⑭rejected run 不可 resume。未修(LOW,入 Wave 2 台账):approve requirementId 不校验、detectPi shell 引号脆、detached 孤儿孙进程(接受)、renewLease 每 poll 重写、双进程并发写竞争策略(§5.4)。
@@ -203,3 +203,9 @@
   - node:sqlite 在 Node 22 部分小版本要 --experimental-sqlite;bin/pis.js 有自动 respawn 兜底(PIS_SQLITE_RESPAWN 防环)
   - 卸载路径:npm uninstall -g pis;数据在 ~/.pis/ 可整体删除
 - 下一动作:等用户 `pis use <name>` 选定反代;若 pi 报模型不可用,先 `pis doctor --net` 查连通。
+## 2026-08-05 Stage 9 Wave 2A sync
+
+- Consumer implementation is `stage9-w1@6d748bd`: project Agent route overrides, strict IPC, bounded session/verdict reads, and redacted approval history are now documented and tested.
+- Shared workflow route consumption is recorded in `.agent` without changing bundled Agent frontmatter or the user's existing skill/routing files.
+- Evidence: pis 148 tests (142 pass, 6 Windows skip), pi-workflow 95 (93 pass, 2 Windows skip), typecheck, audit, diff check, and desktop static smoke pass.
+- Next: Wave 2B Electron desktop packaging and startup smoke; generated Electron runtime files remain ignored under `dist/`.

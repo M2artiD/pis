@@ -149,3 +149,13 @@
 - 安全:终端输出全程 key 脱敏;只托管自己创建的 provider 条目,同名非托管条目拒绝覆盖
 - 测试:29 个 node:test(单元 + CLI 子进程 + 真实 pi 0.82.1 端到端,沙箱 `PI_CODING_AGENT_DIR`)
 - 2026-07-26 项目启动:实现计划见 docs/plans/2026-07-26-pis-v1.md
+## Unreleased - 2026-08-05 Stage 9 Wave 2A
+
+- Synced consumer commit `stage9/w1@6d748bd`: project Agent route preview/apply, strict IPC payload/frame validation, bounded symlink-resistant session/verdict reads, provider restore/backups, and redacted approval audit history.
+- Shared `.agent` route contract now accepts only exact bounded `provider/model` references and never rewrites bundled frontmatter.
+- Verification: pis 148 / 142 pass / 0 fail / 6 Windows skip; pi-workflow 95 / 93 pass / 0 fail / 2 Windows skip; typecheck, audit, diff check, and static desktop smoke pass.
+## Unreleased - 2026-08-05 Stage 9 Wave 2B
+
+- Consumer delivery now includes the Electron desktop boundary and reproducible `dist/pis-desktop.exe` packaging; generated runtime files remain ignored.
+- The shared route/IPC/session contract is synchronized with the desktop security requirements: sandboxed preload, strict IPC, masked provider data, bounded evidence reads, and project-only route writes.
+- Fresh evidence: pis 148 / 142 pass / 0 fail / 6 Windows skip; pi-workflow 95 / 93 pass / 0 fail / 2 Windows skip; typecheck, UTF-8, RPC, audit, desktop static smoke, package dry-run, build, and startup smoke pass.
