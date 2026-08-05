@@ -1,5 +1,5 @@
 {
-  "name": "pis",
+  "name": "@m2atrid/pis",
   "version": "1.2.0",
   "description": "pi provider manager for ccs users — 反代一键接入 pi coding agent",
   "type": "module",

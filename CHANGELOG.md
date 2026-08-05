@@ -2,6 +2,7 @@
 
 ## [Unreleased] - 2026-08-04
 
+- npm 发布包改为 scoped 名称 `@m2atrid/pis`，CLI 命令仍保持为 `pis`。
 - `@qiyan/pi-workflow` 0.3.0:完成门从信任模型改为独立 verifier。`.pi/workflow.json` 的 `completion.requirements`(schemaVersion 1,≤32 条)为唯一完成来源,六类 requirement(command/file/review/secret-scan/git-scope/live-equality)全部由 verifier 自行计算 verdict;模型 summary/evidence 只作为 redacted+sha256 的 display-only claims,永不满足 requirement
 - legacy `completion.commands` 在 requirements 缺失时 coerce,两者同时存在 → SCHEMA_VERSION,均缺失 → MANIFEST_MISSING
 - 完成协议:全部通过 → 独占 `completion.claimed`(wx)→ state.json DONE(round-state 冲突规则)→ 原子 completion.json;失败 → VERIFY_FAILED、无 claim/DONE/terminate,落 FAIL verdict

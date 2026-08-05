@@ -9,7 +9,7 @@
 ```powershell
 # 0. 前提:已装 pi(npm i -g --ignore-scripts @earendil-works/pi-coding-agent)
 # 1. 安装 pis
-cd pis && npm i -g .
+npm i -g @m2atrid/pis
 
 # 2a. 有 cc-switch:一键导入全部 claude 类供应商
 pis import-ccs          # 先 --dry-run 可预览
@@ -85,7 +85,7 @@ pis env myoai --out .env   # openai 系 profile 写入 OPENAI_BASE_URL / OPENAI_
 | 多供应商共存 | 单活切换 | `pis stack ... --default ...` 同时挂载;`use` 快速回到单 profile |
 | 数据来源 | 自建 SQLite | 可直接导入 cc-switch 的 db |
 | 故障转移 | 内置代理 | 不做(单一职责);可配合 cc-switch 本地代理:`pis add proxy --url http://127.0.0.1:15721 ...` |
-| template / update / uninstall | 内置命令 | 不做:`add --models` 即模板;更新/卸载走 npm(`npm i -g .` / `npm uninstall -g pis`)或重建 exe |
+| template / update / uninstall | 内置命令 | 不做:`add --models` 即模板;更新/卸载走 npm(`npm i -g @m2atrid/pis` / `npm uninstall -g @m2atrid/pis`)或重建 exe |
 
 ## 单文件 exe(免装 Node)
 
