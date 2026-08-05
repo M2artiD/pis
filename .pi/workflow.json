@@ -5,11 +5,48 @@
     "memory/working.md"
   ],
   "completion": {
-    "commands": [
+    "requirements": [
       {
         "id": "node-tests",
+        "type": "command",
+        "description": "pis test suite",
         "argv": ["npm.cmd", "test"],
         "timeoutMs": 120000
+      },
+      {
+        "id": "bundle-built",
+        "type": "file",
+        "description": "standalone CLI bundle exists",
+        "paths": ["dist/pis.cjs"]
+      },
+      {
+        "id": "no-secrets",
+        "type": "secret-scan",
+        "description": "no API keys or tokens in changed or untracked files",
+        "scope": { "git": "HEAD" }
+      },
+      {
+        "id": "change-scope",
+        "type": "git-scope",
+        "description": "changes stay within pis-managed paths",
+        "allowedPaths": [
+          "src/",
+          "bin/",
+          "test/",
+          "memory/",
+          "docs/",
+          "scripts/",
+          "CHANGELOG.md",
+          "CURRENT_CONTEXT.md",
+          "AGENTS.md",
+          "package.json",
+          "package-lock.json",
+          "commitlint.config.js",
+          ".husky/",
+          ".gitignore",
+          ".pi/"
+        ],
+        "mode": "subdir"
       }
     ]
   },
