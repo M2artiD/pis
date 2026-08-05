@@ -2,16 +2,17 @@
 
 ## [Unreleased] - 2026-08-05(阶段 9 Wave 1)
 
-- Wave 1 headless service 核心(A05–A10)全部落地,代码位于 worktree `stage9/w1`(branch `stage9/w1`),pi-workflow 仓库零改动(纯只读消费)。
+- Wave 1 headless service 核心(A05–A10)全部落地并经主 Agent复核,代码位于 worktree `stage9/w1`(branch `stage9/w1`),实现提交 `198d857`,安全复核提交 `221287d`;pi-workflow 仓库零改动(纯只读消费)。
 - A05 service facade:`src/service/index.js` 组合根,无 Electron 依赖,可被 `pis service` daemon 或未来 GUI main 托管;settings()/paths() 提供查询面。
-- A06 providers 域:`src/service/providers.js` 18 个操作(list/current/getStack/show/ping/add/use/setStack/metadata/off/remove/rename/modify/importCcSwitch/restore/doctor),maskedProfile 永不回传 apiKey;service 层可被 GUI renderer 经 IPC 间接调用,明文 key 不出 service。
+- A06 providers 域:`src/service/providers.js` 18 个操作(list/current/getStack/show/ping/add/use/setStack/metadata/off/remove/rename/modify/importCcSwitch/restore/doctor),maskedProfile 永不回传 apiKey;import-ccs dry-run/结果同样只回传 maskedProfile,service 层可被 GUI renderer 经 IPC 间接调用,明文 key 不出 service。
 - A07 runs 域:`src/harness/runs/`。run 记录 `~/.pis/runs/<runId>.json`(writeTextAtomic 原子写);lease 同 owner 复活可重取、异 owner 60s 心跳新鲜期拒绝;start/pause(win32 不支持优雅暂停,明示)/resume/cancel/poll;状态派生(GATE 拦截→waiting_approval、暂停→suspended、崩溃→crashed)。
-- A08 Pi 适配:`src/harness/pi-client/`。spawn argv 数组 + env 白名单 + detached;GATE_BLOCK_MARKER 与 `.agent/pi-workflow/extensions/completion-gate.ts` 逐字一致;权威路径核验为 `<project>/.pi/workflow/state.json` 与 completion.json(.failed.json),修正 wave 0 architecture 文档的 `.pi/state.json` 笔误。
+- A08 Pi 适配:`src/harness/pi-client/`。spawn argv 数组 + 显式安全 env 白名单 + detached;diagnostics/doctor 检查复用同一白名单;`allowGates` 只从受信 option 注入;GATE_BLOCK_MARKER 与 `.agent/pi-workflow/extensions/completion-gate.ts` 逐字一致;权威路径核验为 `<project>/.pi/workflow/state.json` 与 completion.json(.failed.json),修正 wave 0 architecture 文档的 `.pi/state.json` 笔误。
 - A09 会话观察:`src/harness/session/` 只读 manifest/evidence jsonl/心跳,evidence 单文件 4 MiB 有界读。
 - A10 IPC:`src/ipc/channels.js` 五通道(providers/runs/approval/evidence/settings/diagnostics)契约 + dispatch;`src/ipc/stdio.js` 行协议 daemon;`pis service` 子命令已挂进 `src/cli.js`。
-- approval 审计闭环:waiting_approval 直接恢复 = 隐式批准,必落账 grant 再消费;rejected run 拒绝 resume;spawn 失败结构化落账不崩 daemon。
-- 验证:全量 **137 tests / 131 pass / 0 fail / 6 Windows skip**;真实 `pis service` 进程端到端帧往返通过;`node --test` 扫描修复(test script 限定 `test/*.test.js`,fixture 不再污染仓库根 `.pi/`)。
-- Wave 2 遗留:路由域(A11)、approval UI 面(GUI 未开工)、resume argv 会话参数、`dist/pis-desktop.exe` 打包与 Electron preload CJS。
+- approval 审计闭环:waiting_approval 直接恢复 = 隐式批准,必落账 grant 再消费;rejected run 拒绝 resume;spawn 失败(含同步参数错误)结构化落账不崩 daemon;close/error 按 child+attempt 身份收敛并清理 finished child,不覆写 cancelled/旧 attempt。
+- 防御性边界:state/completion JSON 1 MiB 有界读,session heartbeat/runId 与 runs 文件路径拒绝 traversal/ADS 形态;所有新增回归均不回传原始 key。
+- 验证:全量 **142 tests / 136 pass / 0 fail / 6 Windows skip**;focused A05–A10 45/45;真实 `pis service` 进程端到端帧往返通过;`npm.cmd run build:exe` 成功,`dist/pis.exe --version` 返回 `1.2.0`;`npm.cmd audit --omit=dev --audit-level=high` 为 0 vulnerabilities;diff check 与新增行 secret scan 全过。
+- Wave 2 遗留:路由域(A11)、approval UI 面(GUI 未开工)、IPC 身份与 payload shape 校验、resume argv/会话参数、Pi executable 绝对路径、双进程 runs 写竞争、`dist/pis-desktop.exe` 打包与 Electron preload CJS;detached 孤儿孙进程和 Windows ACL 仍为既有接受风险。
 
 ## [Unreleased] - 2026-08-05(阶段 9 Wave 0)
 
