@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased] - 2026-08-05(阶段 9 Wave 0)
+
+- 阶段 9 启动:Pi-native Agent Harness Desktop Control Plane。目标产物 `dist/pis-desktop.exe`(Electron GUI + 本地 service/IPC + provider/stack 管理 + Pi 子进程适配,复用 `@qiyan/pi-workflow`);Pi 不重写、pi-workflow 不塞 GUI 代码。
+- Wave 0 交付四份产品契约(`docs/plans/stage9-*.md`):产品需求(FR-1 provider/stack、FR-2 五 Agent 路由、FR-3 运行生命周期、FR-4 verdict/evidence、FR-5 Pi/provider 故障、NFR-1 密钥与隐私、NFR-2 数据恢复、NFR-3 回归)、系统架构(分层/进程模型/单写路径/IPC 通道草案/模块所有权 A05–A14)、GUI 流程(七页面 + 状态三层映射 + 四流程)、安全威胁模型(STRIDE 10 项 + 已继承缓解 + 明确接受风险)。
+- 独立审查 11 finding(2 HIGH/4 MED)全部闭合:mask.js 与 `redact()` 双层 sanitize 事实化、状态徽章三层映射表、pause 与 `BLOCKED` 终态解耦、approval 单次授权机制(architecture §5.5)、路由覆盖写 `.pi/agent-route.json`、存活信号以子进程+state.json 为准。
+- 验证:Wave 0 为纯文档,无代码改动;下一波 Wave 1 起每个 API 配 focused tests。
+
 ## [Unreleased] - 2026-08-05
 
 - `.pi/workflow.json` 完成门迁移到 `completion.requirements`(schemaVersion 1):node-tests(command)、bundle-built(file)、no-secrets(secret-scan on git HEAD)、change-scope(git-scope subdir);`contextFiles`/`agents`/`limits` 原样保留,legacy `completion.commands` 移除

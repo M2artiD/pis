@@ -1,5 +1,12 @@
 # working.md — pis 交接记录
 
+## 2026-08-05 阶段 9 Wave 0:桌面控制面产品契约(文档)
+
+- 目标:把 Pi workflow 变成"可操作、可恢复、可审计"的桌面控制产品。三条不可动摇边界:①Pi 不重写(唯一执行引擎);②pi-workflow 不塞 GUI 代码(纯客户端消费);③明文 key 不进界面/日志/ledger/Git/终端。产物:`dist/pis-desktop.exe`(Electron GUI + 本地 service/IPC + provider/stack 管理 + Pi 子进程 → @qiyan/pi-workflow)。
+- Wave 0 交付四份契约文档(`pis/docs/plans/stage9-*.md`):requirements(FR-1 provider/stack、FR-2 五 Agent 路由、FR-3 生命周期、FR-4 verdict/evidence、FR-5 Pi/provider 故障、NFR-1 key/telemetry、NFR-2 恢复、NFR-3 回归)、architecture(分层/进程模型/单写路径/IPC 通道/A05–A14 所有权)、ui-flows(七页面 + 状态三层映射 + F1–F4 流程)、threat-model(STRIDE 10 项,含已继承缓解与明确接受风险)。
+- 独立审查(11 finding:2 HIGH/4 MED/5 LOW-INFO)全部闭合后的关键决策(防止 Wave 1 返工):①sanitize 是**双层**——`src/mask.js`(长度掩码)+ pi-workflow `redact()`(pattern 集在 workflow-utils.ts:45-58,不在 mask.js);②GUI 状态徽章三层映射(harness 决策 → state.json 权威状态 → 徽章),`crashed/suspended/waiting approval` 由 harness run 记录派生,`BLOCKED` 是 pi-workflow 终态绝不表示"可恢复暂停";③pause = 请求 attempt 检查点 → run 记录 suspended,不写 state.json;④approval"批准一次"= harness run 记录 grant + resume 重放 attempt(仅该 attempt 带 `PI_WORKFLOW_ALLOW_GATES=1`),不碰 completion-gate.ts;⑤路由编辑写**项目级** `.pi/agent-route.json` 覆盖层,绝不改写 .agent frontmatter(精确消费路径 Wave 1 核验);⑥存活信号 primary=子进程 alive + state.json 轮询,JSONL 行协议不承诺(manifest.ts ExtensionAPI 无 stdin/out 原语)。
+- 波次进度:Wave 0 完成(独立审查闭合 + 主 Agent 复读),scoped commit 随波次收口落盘;下一波 Wave 1(服务层)从该提交之后继续。Electron 为唯一新增运行时依赖、preload 必须 CJS(sandbox 约束)、子进程 detached:true + run 记录持久化 pid。
+
 ## 2026-08-05 阶段 8:完成门安全审查收口 + 实际 manifest 迁移
 
 - 独立 adversarial review(14 项)发现 2 HIGH + 4 MED + 其余 LOW/INFO,全部修复并测试:①claim 自 pid 投毒死锁(claim.runId 与 in-flight state 不符即视为 stale 可恢复,不再仅凭 pid 存活判断;pid 0/负数/超大按 dead,消除永久 LOCKED DoS);②ReDoS 嵌套歧义绕过语法守卫(运行时探针:错误尾字符探针 a*40+b/!/c、ab*20+c、a*40 在超时受限 node 子进程里跑 pattern,实测 safe 34ms / 杀手 pattern REGEX_UNSAFE 不挂父进程);③FAIL 保留不再信任伪造 PASS(仅当 runId 匹配 DONE state 且 sha256 等于 state.completionVerdictSha256 才保留);④torn-state(assertCompletionAllowed 在任何 verdict 写入前拦截异 runId 非终态);⑤GIT_DIR/GIT_WORK_TREE 环境变量欺骗(rev-parse --show-toplevel 身份校验 + core.quotepath=false,secret-scan/git-scope/review 共用);⑥stat 后无限读 OOM(有界 read 循环,cap+1);⑦atomicWriteConfined 落地前重验 realpath;⑧verdict.manifestSha256 改用整配置 hash;⑨runId-less 重试复用 crashed claim 的 runId。
