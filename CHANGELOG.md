@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased] - 2026-08-05
+
+- `.pi/workflow.json` 完成门迁移到 `completion.requirements`(schemaVersion 1):node-tests(command)、bundle-built(file)、no-secrets(secret-scan on git HEAD)、change-scope(git-scope subdir);`contextFiles`/`agents`/`limits` 原样保留,legacy `completion.commands` 移除
+- `pi-workflow` 0.3.x 安全收口(独立 adversarial review 14 项全修):claim 自 pid 投毒与 pid=0 永久 LOCKED 修复、ReDoS 运行时探针(嵌套歧义不再挂死 gate)、FAIL 保留绑定 runId+verdict sha256、verdict 写入前 runId 门禁、git 仓库身份校验(防 GIT_DIR 环境欺骗)、有界读、落地前 confinement 重验
+- 验证:`pi-workflow` 92 pass / 0 fail / 2 Windows skip,typecheck、UTF-8、RPC smoke 全过;`pis` 86 pass / 0 fail / 6 Windows skip;共享同步提交 `.agent@9720d22`
+- 清理 Windows 保留名残留 `nul` 文件并加入 `.gitignore`
+
 ## [Unreleased] - 2026-08-04
 
 - npm 发布包改为 scoped 名称 `@m2atrid/pis`，CLI 命令仍保持为 `pis`。

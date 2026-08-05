@@ -1,5 +1,13 @@
 # working.md — pis 交接记录
 
+## 2026-08-05 阶段 8:完成门安全审查收口 + 实际 manifest 迁移
+
+- 独立 adversarial review(14 项)发现 2 HIGH + 4 MED + 其余 LOW/INFO,全部修复并测试:①claim 自 pid 投毒死锁(claim.runId 与 in-flight state 不符即视为 stale 可恢复,不再仅凭 pid 存活判断;pid 0/负数/超大按 dead,消除永久 LOCKED DoS);②ReDoS 嵌套歧义绕过语法守卫(运行时探针:错误尾字符探针 a*40+b/!/c、ab*20+c、a*40 在超时受限 node 子进程里跑 pattern,实测 safe 34ms / 杀手 pattern REGEX_UNSAFE 不挂父进程);③FAIL 保留不再信任伪造 PASS(仅当 runId 匹配 DONE state 且 sha256 等于 state.completionVerdictSha256 才保留);④torn-state(assertCompletionAllowed 在任何 verdict 写入前拦截异 runId 非终态);⑤GIT_DIR/GIT_WORK_TREE 环境变量欺骗(rev-parse --show-toplevel 身份校验 + core.quotepath=false,secret-scan/git-scope/review 共用);⑥stat 后无限读 OOM(有界 read 循环,cap+1);⑦atomicWriteConfined 落地前重验 realpath;⑧verdict.manifestSha256 改用整配置 hash;⑨runId-less 重试复用 crashed claim 的 runId。
+- 验证:`pi-workflow` 94 tests → 92 pass / 0 fail / 2 skip(win32 symlink),typecheck/UTF-8/RPC smoke(33,risk 126)全过;共享同步提交 `.agent@9720d22`。
+- 本仓库 `.pi/workflow.json` 已从 legacy `completion.commands` 迁移到 `completion.requirements`(schemaVersion 1):node-tests(command `npm.cmd test` 120s)、bundle-built(file `dist/pis.cjs`)、no-secrets(secret-scan scope git HEAD)、change-scope(git-scope allowedPaths=src/bin/test/memory/docs/scripts/dist/CHANGELOG/context/AGENTS/package/commitlint/.husky/.gitignore/.pi,subdir);`contextFiles`/`agents`/`limits` 原样保留。`npm test` 92 → 86 pass / 0 fail / 6 Windows skip。
+- 删除 34 字节残留 `nul` 文件(Windows 保留名垃圾,node fs.unlink 以正常路径删掉;PowerShell \\?\ 与 cmd 均因设备名语义失败)并把 `nul` 写入 `.gitignore`,防止 git-scope 永久误报。
+- 本阶段提交:pis `4224067`(refactor(workflow): migrate completion gate to requirements schema),从 `.agent@9720d22` 之后继续;继续排除用户 CHANGELOG/路由/skill/翻译/`triton-expert.md`;undici 上游残余仍只报告不改。
+
 ## 2026-08-04 阶段 7:completion manifest + 独立 verifier
 
 - `workflow_complete` 不再信任模型:`.pi/workflow.json` 的 `completion.requirements`(schemaVersion 1,≤32 条)是唯一完成来源,所有 verdict 由 verifier 计算;legacy `completion.commands` 在 requirements 缺失时 coerce(两者都有 → SCHEMA_VERSION,都没有 → MANIFEST_MISSING;schemaVersion 非 1 → SCHEMA_VERSION)。
