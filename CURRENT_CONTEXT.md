@@ -11,6 +11,7 @@
 - Git boundary: `stage9/w1` and `pis-harness/main` are clean; this `pis` synchronization is scoped to the three handoff documents. `.agent` retains the user's pre-existing modifications/untracked skill files.
 - GitHub boundary: `M2artiD/pis` `main` is `183b177` and `stage9/w1` is `88f7632` (squashed release tree after GitHub rejected a historical token-shaped test fixture); no npm publish was performed. `pis-harness` has no remote and was not modified.
 - Bundled workflow agents contain no explicit provider/model pin; they inherit the active Pi default model. Project `.pi/agent-route.json` remains the only explicit route override.
+- Latest runtime sync: current cc-switch subscriptions were re-imported (4 Claude + 10 Codex); obsolete `deepseek`/`deepseek-official` profiles were removed. `botcf-4` remains the sole active/default provider, and masked store/models verification found no DeepSeek entry. The reusable workflow control skill was intentionally unchanged because this was data-only.
 
 一页纸现状(2026-08-06):
 

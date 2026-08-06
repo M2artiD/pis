@@ -2,6 +2,12 @@
 
 ## 2026-08-06 current checkpoint
 
+## 2026-08-06 CCS subscription resync
+
+- Ran `node bin/pis.js import-ccs` and `node bin/pis.js import-ccs --codex` against the current cc-switch database; imported 4 Claude profiles and 10 Codex profiles. Official direct rows were skipped because they have no relay base URL.
+- Removed obsolete private profiles `deepseek` and `deepseek-official`; active/default remains `botcf-4`, and a masked store/models audit found no DeepSeek provider.
+- Runtime data only: no reusable workflow contract changed, so the controlling skill remains unchanged. No credential values were written to project files or logs.
+
 ## 2026-08-06 security/concurrency patch verified
 
 - `src/lock.js` adds a process-wide mutation directory lock and journal around CLI and `piconfig` writes. Live owners fail closed; stale owners are recovered only after PID/age checks, and interrupted journals are retained as recovery files.

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased - 2026-08-06 CCS subscription resync
+
+- Re-imported the current cc-switch subscriptions for both Claude and Codex formats: 4 Claude profiles and 10 Codex profiles, with official direct rows skipped as before.
+- Removed the obsolete private `deepseek` and `deepseek-official` profiles. Active/default provider remains `botcf-4`; no DeepSeek provider remains in the private store or active `models.json`.
+- This is runtime data synchronization only; the reusable workflow control skill contract is unchanged.
+
 ## Unreleased - 2026-08-06 security/concurrency verification
 
 - Restored the async mutation-lock API contract so lock contention is returned as a rejected Promise; added regression coverage for same-process async contention.
