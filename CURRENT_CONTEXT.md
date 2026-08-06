@@ -2,12 +2,15 @@
 
 ## 2026-08-06 current authoritative snapshot
 
+- Local security patch is verified but not yet committed: CLI and `piconfig` writes share `src/lock.js` directory ownership plus a recovery journal; cc-switch database/config imports are bounded and symlink-resistant; `ping` validates HTTP(S) URLs and does not follow redirects. Fresh `corepack npm test` is 101 tests / 95 pass / 0 fail / 6 Windows skip; npm registry TLS/audit remains deferred by request.
+
 - Stage 9 security/concurrency closure is committed at `stage9/w1@a28bc83`; private GUI shortcut/install synchronization is finalized at `stage9/w1@554083c`: renderer run IPC cannot override executable/argv; Electron preload/navigation/webview gates are enforced; Pi launch requires an absolute regular file; stdio input/output are bounded; run-record mutations are lock-protected; approval rejection is transactional and decisions are explicit. The complete Electron runtime is installed locally under `%LOCALAPPDATA%\\pis-desktop`, with Desktop/Start Menu links and `Ctrl+Alt+P`; packaged startup stayed alive for 6 seconds and left no residual processes.
 - Fresh Stage 9 evidence: `npm test` = 155 tests / 149 pass / 0 fail / 6 Windows skip; `npm audit --audit-level=high` = 0; desktop static smoke, package dry-run, desktop build, packaged startup smoke (6 seconds alive, controlled exit), diff check, and staged secret scan (0 hits) pass.
 - Shared workflow sync is `.agent@3dc2411`; its control skill records the same desktop consumer boundary. `.agent` user-existing changes remain untouched.
 - Stage 10 public extraction is complete in clean-history `pis-harness@75f96bc` (10.0-10.6): 40 tests green, audit 0, secret scan 0, public-release gate passed, Electron control plane, JSON-RPC service, adapters, DSH contract adapter, examples, skill, docs, and CI delivered.
 - Git boundary: `stage9/w1` and `pis-harness/main` are clean; this `pis` synchronization is scoped to the three handoff documents. `.agent` retains the user's pre-existing modifications/untracked skill files.
 - GitHub boundary: `M2artiD/pis` `main` is `183b177` and `stage9/w1` is `88f7632` (squashed release tree after GitHub rejected a historical token-shaped test fixture); no npm publish was performed. `pis-harness` has no remote and was not modified.
+- Bundled workflow agents contain no explicit provider/model pin; they inherit the active Pi default model. Project `.pi/agent-route.json` remains the only explicit route override.
 
 一页纸现状(2026-08-06):
 

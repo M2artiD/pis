@@ -13,6 +13,7 @@ import { piAgentDir, piModelsPath, piSettingsPath, pisBackupDir } from './paths.
 import { mapClaudeRow, mapCodexRow, preferCurrentProviderRows, readCcSwitchProviders } from './ccswitch.js';
 import { pingUrl } from './ping.js';
 import { renderEnv, mergeEnv } from './envfile.js';
+import { withPisLockAsync } from './lock.js';
 
 const HELP = `pis — pi provider manager(面向 ccs 用户)
 
@@ -454,8 +455,11 @@ export async function run(argv, env = process.env) {
   if (first === 'version' || first === '-v' || first === '--version') { console.log(pkgVersion()); return 0; }
 
   let code = 0;
-  const guard = (fn) => async (...args) => {
-    try { code = (await fn(...args)) ?? 0; }
+  const guard = (fn, { mutating = false, operation = 'mutation' } = {}) => async (...args) => {
+    try {
+      const invoke = () => fn(...args);
+      code = (await (mutating ? withPisLockAsync(env, invoke, { operation }) : invoke())) ?? 0;
+    }
     catch (e) { console.error(chalk.red('✗') + ' ' + (e?.message ?? e)); code = 1; }
   };
 
@@ -468,36 +472,36 @@ export async function run(argv, env = process.env) {
     .option('--models <ids>').option('--default-model <id>')
     .option('--model-metadata <jsonOrFile>')
     .option('--force', undefined, false)
-    .action(guard((name, posKey, posUrl, opts) => cmdAdd(name, opts, env, posKey, posUrl)));
+    .action(guard((name, posKey, posUrl, opts) => cmdAdd(name, opts, env, posKey, posUrl), { mutating: true, operation: 'cli.add' }));
 
   program.command('ls').alias('list').action(guard(() => cmdLs(env)));
 
   program.command('use <name>')
     .aliases(['switch', 'sw'])
     .option('--no-default')
-    .action(guard((name, opts) => cmdUse(name, opts, env)));
+    .action(guard((name, opts) => cmdUse(name, opts, env), { mutating: true, operation: 'cli.use' }));
 
   program.command('stack <names...>')
     .option('--default <name>')
-    .action(guard((names, opts) => cmdStack(names, opts, env)));
+    .action(guard((names, opts) => cmdStack(names, opts, env), { mutating: true, operation: 'cli.stack' }));
 
   program.command('metadata <name> <jsonOrFile>')
     .description('更新逐模型 reasoning/input/contextWindow/maxTokens;支持 @file')
-    .action(guard((name, value) => cmdMetadata(name, value, env)));
+    .action(guard((name, value) => cmdMetadata(name, value, env), { mutating: true, operation: 'cli.metadata' }));
 
-  program.command('off').action(guard(() => cmdOff(env)));
+  program.command('off').action(guard(() => cmdOff(env), { mutating: true, operation: 'cli.off' }));
   program.command('current').alias('status').action(guard(() => cmdCurrent(env)));
   program.command('show <name>').action(guard((name) => cmdShow(name, env)));
-  program.command('rm <name>').aliases(['delete', 'del', 'remove']).action(guard((name) => cmdRm(name, env)));
-  program.command('rename <old> <new>').alias('mv').action(guard((o, n) => cmdRename(o, n, env)));
-  program.command('modify <name> <apiKey> <baseUrl>').action(guard((n, k, u) => cmdModify(n, k, u, env)));
+  program.command('rm <name>').aliases(['delete', 'del', 'remove']).action(guard((name) => cmdRm(name, env), { mutating: true, operation: 'cli.remove' }));
+  program.command('rename <old> <new>').alias('mv').action(guard((o, n) => cmdRename(o, n, env), { mutating: true, operation: 'cli.rename' }));
+  program.command('modify <name> <apiKey> <baseUrl>').action(guard((n, k, u) => cmdModify(n, k, u, env), { mutating: true, operation: 'cli.modify' }));
 
   program.command('import-ccs')
     .option('--db <path>').option('--dry-run', undefined, false)
     .option('--codex', undefined, false)
-    .action(guard((opts) => cmdImportCcs(opts, env)));
+    .action(guard((opts) => cmdImportCcs(opts, env), { mutating: true, operation: 'cli.import-ccs' }));
 
-  program.command('restore').action(guard(() => cmdRestore(env)));
+  program.command('restore').action(guard(() => cmdRestore(env), { mutating: true, operation: 'cli.restore' }));
 
   program.command('ping [name]').action(guard((name) => cmdPing(name, env)));
 

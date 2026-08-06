@@ -1,6 +1,18 @@
+import { fstatSync, lstatSync, openSync, closeSync, realpathSync } from 'node:fs';
+
 export const DEFAULT_CLAUDE_MODELS = ['claude-sonnet-5', 'claude-opus-4-8', 'claude-haiku-4-5-20251001'];
+export const MAX_PROVIDER_ROWS = 512;
+const MAX_DB_BYTES = 64 * 1024 * 1024;
+const MAX_SETTINGS_CONFIG_BYTES = 256 * 1024;
+
+function boundedSettingsConfig(settingsConfig) {
+  if (typeof settingsConfig !== 'string' || Buffer.byteLength(settingsConfig, 'utf8') > MAX_SETTINGS_CONFIG_BYTES) return null;
+  return settingsConfig;
+}
 
 export function mapClaudeRow(name, settingsConfig) {
+  settingsConfig = boundedSettingsConfig(settingsConfig);
+  if (settingsConfig === null) return { skipped: name, reason: 'settings_config too large or invalid' };
   let cfg;
   try { cfg = JSON.parse(settingsConfig); } catch { return { skipped: name, reason: 'settings_config 不是合法 JSON' }; }
   const env = cfg?.env ?? {};
@@ -31,6 +43,8 @@ export function mapClaudeRow(name, settingsConfig) {
 // codex 类条目:settings_config = { auth: { OPENAI_API_KEY }, config: "<codex config.toml 文本>" }
 // TOML 只取三个键,不引全量解析器:model / base_url / wire_api(responses|chat)
 export function mapCodexRow(name, settingsConfig) {
+  settingsConfig = boundedSettingsConfig(settingsConfig);
+  if (settingsConfig === null) return { skipped: name, reason: 'settings_config too large or invalid' };
   let cfg;
   try { cfg = JSON.parse(settingsConfig); } catch { return { skipped: name, reason: 'settings_config 不是合法 JSON' }; }
   const apiKey = cfg?.auth?.OPENAI_API_KEY;
@@ -55,12 +69,26 @@ export function mapCodexRow(name, settingsConfig) {
 }
 
 export async function readCcSwitchProviders(dbPath, appType) {
+  let safeDbPath;
+  let fd;
+  try {
+    const link = lstatSync(dbPath);
+    if (!link.isFile() || link.isSymbolicLink()) throw new Error('cc-switch db must be a regular file');
+    safeDbPath = realpathSync(dbPath);
+    fd = openSync(safeDbPath, 'r');
+    if (fstatSync(fd).size > MAX_DB_BYTES) throw new Error('cc-switch db is too large');
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
   const { DatabaseSync } = await import('node:sqlite'); // 动态 import:无 sqlite 支持时其余命令不受影响
-  const db = new DatabaseSync(dbPath, { readOnly: true });
+  const db = new DatabaseSync(safeDbPath, { readOnly: true });
   try {
     return db.prepare(
-      'SELECT name, settings_config, is_current FROM providers WHERE app_type = ? ORDER BY sort_index, name',
-    ).all(appType);
+      `SELECT name, settings_config, is_current FROM providers WHERE app_type = ? ORDER BY sort_index, name LIMIT ${MAX_PROVIDER_ROWS}`,
+    ).all(appType).map((row) => ({
+      ...row,
+      settings_config: boundedSettingsConfig(row.settings_config) ?? '',
+    }));
   } finally { db.close(); }
 }
 

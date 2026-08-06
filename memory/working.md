@@ -2,6 +2,13 @@
 
 ## 2026-08-06 current checkpoint
 
+## 2026-08-06 security/concurrency patch verified
+
+- `src/lock.js` adds a process-wide mutation directory lock and journal around CLI and `piconfig` writes. Live owners fail closed; stale owners are recovered only after PID/age checks, and interrupted journals are retained as recovery files.
+- `src/ccswitch.js` now rejects symlink/non-file databases, caps the database at 64 MiB, limits imports to 512 rows, and bounds each `settings_config` at 256 KiB before JSON parsing.
+- `src/ping.js` accepts only bounded HTTP(S) URLs without embedded credentials and never follows redirects.
+- Fresh verification: `corepack npm test` = 101 tests / 95 pass / 0 fail / 6 Windows skip. The registry TLS audit failure remains an external, non-blocking follow-up; scoped commit is still pending.
+
 - Stage 9 final security/concurrency code is `stage9/w1@a28bc83`; private GUI shortcut/install synchronization is finalized at `stage9/w1@554083c`. The complete Electron runtime is installed locally under `%LOCALAPPDATA%\\pis-desktop`, with Desktop/Start Menu links and `Ctrl+Alt+P`; packaged startup stayed alive for 6 seconds and left no residual processes. Both commits are clean. The closure covers renderer command/argv injection, Electron navigation/preload gates, absolute Pi executable resolution, bounded stdio input/output, approval decision validation/transactional rejection audit, and run-record stale-snapshot write races.
 - Fresh Stage 9 checks: `npm test` 155 tests / 149 pass / 0 fail / 6 Windows skip; audit 0; desktop static smoke, package dry-run, desktop build, packaged startup smoke, diff check, and staged secret scan (0 hits) pass.
 - Shared reusable contract is `.agent@3dc2411`; `.agent` user-existing changes remain untouched. `pi-workflow` fresh checks are 95 tests / 93 pass / 0 fail / 2 skip, typecheck, UTF-8, and RPC smoke 33/risk 126.

@@ -1,6 +1,7 @@
 import { backupFile, readJson, writeJsonAtomic } from './jsonfile.js';
 import { piModelsPath, piSettingsPath, pisBackupDir } from './paths.js';
 import { normalizeBaseUrl } from './store.js';
+import { withPisLock } from './lock.js';
 
 // claude 系模型的标准上下文窗口;openai 兼容端点差异大,留给 pi 默认值(128k)
 const ANTHROPIC_CONTEXT_WINDOW = 200000;
@@ -93,26 +94,28 @@ export function removeManaged(modelsJson, managedProviders) {
 }
 
 export function activateProfiles(store, profiles, { defaultName = profiles?.[0]?.name, setDefault = true, env = process.env } = {}) {
-  if (!Array.isArray(profiles) || profiles.length === 0) throw new Error('至少需要一个 profile');
-  const defaultProfile = profiles.find((profile) => profile.name === defaultName);
-  if (!defaultProfile) throw new Error(`默认 profile "${defaultName ?? ''}" 不在挂载列表中`);
-  const modelsPath = piModelsPath(env);
-  const backups = pisBackupDir(env);
-  backupFile(modelsPath, backups, {
-    managedProviders: [...store.managedProviders],
-    active: store.active,
-  });
-  writeJsonAtomic(modelsPath, applyProviders(readJson(modelsPath, {}), store.managedProviders, profiles));
-  store.managedProviders = profiles.map((profile) => profile.name);
-  store.active = defaultProfile.name;
-  if (setDefault) {
-    const settingsPath = piSettingsPath(env);
-    backupFile(settingsPath, backups);
-    const settings = readJson(settingsPath, {});
-    settings.defaultProvider = defaultProfile.name;
-    settings.defaultModel = defaultProfile.defaultModel;
-    writeJsonAtomic(settingsPath, settings);
-  }
+  return withPisLock(env, () => {
+    if (!Array.isArray(profiles) || profiles.length === 0) throw new Error('至少需要一个 profile');
+    const defaultProfile = profiles.find((profile) => profile.name === defaultName);
+    if (!defaultProfile) throw new Error(`默认 profile "${defaultName ?? ''}" 不在挂载列表中`);
+    const modelsPath = piModelsPath(env);
+    const backups = pisBackupDir(env);
+    backupFile(modelsPath, backups, {
+      managedProviders: [...store.managedProviders],
+      active: store.active,
+    });
+    writeJsonAtomic(modelsPath, applyProviders(readJson(modelsPath, {}), store.managedProviders, profiles));
+    store.managedProviders = profiles.map((profile) => profile.name);
+    store.active = defaultProfile.name;
+    if (setDefault) {
+      const settingsPath = piSettingsPath(env);
+      backupFile(settingsPath, backups);
+      const settings = readJson(settingsPath, {});
+      settings.defaultProvider = defaultProfile.name;
+      settings.defaultModel = defaultProfile.defaultModel;
+      writeJsonAtomic(settingsPath, settings);
+    }
+  }, { operation: 'piconfig.activate' });
 }
 
 export function activateProfile(store, profile, options = {}) {
@@ -120,21 +123,23 @@ export function activateProfile(store, profile, options = {}) {
 }
 
 export function deactivateAll(store, { env = process.env } = {}) {
-  const modelsPath = piModelsPath(env);
-  const backups = pisBackupDir(env);
-  backupFile(modelsPath, backups, {
-    managedProviders: [...store.managedProviders],
-    active: store.active,
-  });
-  writeJsonAtomic(modelsPath, removeManaged(readJson(modelsPath, {}), store.managedProviders));
-  const settingsPath = piSettingsPath(env);
-  const settings = readJson(settingsPath, {});
-  if (store.managedProviders.includes(settings.defaultProvider)) {
-    backupFile(settingsPath, backups);
-    delete settings.defaultProvider;
-    delete settings.defaultModel;
-    writeJsonAtomic(settingsPath, settings);
-  }
-  store.managedProviders = [];
-  store.active = null;
+  return withPisLock(env, () => {
+    const modelsPath = piModelsPath(env);
+    const backups = pisBackupDir(env);
+    backupFile(modelsPath, backups, {
+      managedProviders: [...store.managedProviders],
+      active: store.active,
+    });
+    writeJsonAtomic(modelsPath, removeManaged(readJson(modelsPath, {}), store.managedProviders));
+    const settingsPath = piSettingsPath(env);
+    const settings = readJson(settingsPath, {});
+    if (store.managedProviders.includes(settings.defaultProvider)) {
+      backupFile(settingsPath, backups);
+      delete settings.defaultProvider;
+      delete settings.defaultModel;
+      writeJsonAtomic(settingsPath, settings);
+    }
+    store.managedProviders = [];
+    store.active = null;
+  }, { operation: 'piconfig.deactivate' });
 }

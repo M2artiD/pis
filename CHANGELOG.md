@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased - 2026-08-06 security/concurrency verification
+
+- Restored the async mutation-lock API contract so lock contention is returned as a rejected Promise; added regression coverage for same-process async contention.
+- Fresh verification: `corepack npm test` = 101 tests / 95 pass / 0 fail / 6 Windows skip. `npm audit` remains deferred because registry TLS is unavailable in this phase.
+
+## Unreleased - 2026-08-06 provider input and mutation safety
+
+- Added a process-wide mutation lock with a recovery journal around CLI and `piconfig` writes; stale locks are PID/age checked and interrupted journals are preserved.
+- Bounded cc-switch imports: regular-file database validation, 64 MiB database cap, 512-row query cap, and 256 KiB `settings_config` cap before parsing.
+- Hardened `ping` URL handling with HTTP(S)-only validation, credential rejection, a 2 KiB URL cap, and manual redirect handling.
+- Fresh verification after the async lock contract fix: `corepack npm test` = 101 tests / 95 pass / 0 fail / 6 Windows skip. `npm audit` is intentionally deferred because the registry TLS check is unavailable.
+
 ## Unreleased - 2026-08-06 Stage 9 security/concurrency closure and Stage 10 completion
 
 - Synced the final Stage 9 closure from `stage9/w1@a28bc83`: renderer IPC cannot choose an executable or argv; Electron navigation and preload channel boundaries are explicit; Pi launch resolves absolute regular-file executables and Windows npm shims without shell; stdio input/output are bounded; run-record mutations are lock-protected transactions; approval decisions are explicit and rejection audit is transactional.

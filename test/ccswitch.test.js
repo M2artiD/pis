@@ -30,6 +30,15 @@ test('mapClaudeRow: 无 baseUrl/key → skipped;无模型 → 种子默认', () 
   assert.equal(seeded.seededDefaults, true);
 });
 
+test('mapClaudeRow: oversized settings_config is rejected before parsing', () => {
+  const oversized = JSON.stringify({ env: {
+    ANTHROPIC_BASE_URL: 'https://x',
+    ANTHROPIC_AUTH_TOKEN: 'sk-abcdefabcdef',
+    PADDING: 'x'.repeat(300 * 1024),
+  }});
+  assert.match(mapClaudeRow('oversized', oversized).reason, /过大|too large/);
+});
+
 const CODEX_TOML = `
 model_provider = "custom"
 model = "gpt-5.6-luna"
@@ -73,6 +82,18 @@ test('readCcSwitchProviders: 按 app_type 读取', async () => {
   const codex = await readCcSwitchProviders(dbPath, 'codex');
   assert.equal(codex.length, 1);
   assert.equal(codex[0].name, 'X1');
+});
+
+test('readCcSwitchProviders: result rows are bounded', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const dbPath = join(mkdtempSync(join(tmpdir(), 'pis-ccs-cap-')), 'cc.db');
+  const db = new DatabaseSync(dbPath);
+  db.exec('CREATE TABLE providers (id TEXT, app_type TEXT, name TEXT, settings_config TEXT, is_current BOOLEAN DEFAULT 0, sort_index INTEGER)');
+  const ins = db.prepare('INSERT INTO providers (id, app_type, name, settings_config, is_current, sort_index) VALUES (?, ?, ?, ?, ?, ?)');
+  for (let i = 0; i < 520; i++) ins.run(String(i), 'claude', `p-${i}`, '{}', 0, i);
+  db.close();
+  const rows = await readCcSwitchProviders(dbPath, 'claude');
+  assert.equal(rows.length, 512);
 });
 
 test('preferCurrentProviderRows:同名记录稳定优先 is_current,不依赖 SQL 顺序', () => {
