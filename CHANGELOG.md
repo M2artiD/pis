@@ -4,6 +4,7 @@
 
 - Synced the final Stage 9 closure from `stage9/w1@a28bc83`: renderer IPC cannot choose an executable or argv; Electron navigation and preload channel boundaries are explicit; Pi launch resolves absolute regular-file executables and Windows npm shims without shell; stdio input/output are bounded; run-record mutations are lock-protected transactions; approval decisions are explicit and rejection audit is transactional.
 - Fresh Stage 9 evidence: `npm test` 155 tests / 149 pass / 0 fail / 6 Windows skip; audit 0; desktop static smoke, package dry-run, desktop build, packaged startup smoke, and diff check pass; staged secret scan found 0 hits.
+- Private GUI shortcut synchronization is finalized at `stage9/w1@554083c`: the complete Electron runtime is installed under `%LOCALAPPDATA%\\pis-desktop`, and Desktop/Start Menu shortcuts plus `Ctrl+Alt+P` are verified locally. The runtime stayed alive for 6 seconds in a packaged startup smoke and exited with no residual `pis-desktop.exe` processes. These generated artifacts are intentionally not in Git.
 - Stage 10 public extraction is complete at `pis-harness@75f96bc` (10.0-10.6): 40 tests green, audit 0, secret scan 0, public-release gate passed; public harness core/service/adapters/desktop, DSH contract adapter, examples, skill, docs, and CI are delivered. Private provider records, paths, memory, and skills were not exported.
 
 ## Unreleased - 2026-08-05 Stage 9 Wave 1 closure

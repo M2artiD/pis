@@ -2,7 +2,7 @@
 
 ## 2026-08-06 current checkpoint
 
-- Stage 9 final security/concurrency code is `stage9/w1@a28bc83`; the branch is clean. It closes renderer command/argv injection, Electron navigation/preload gates, absolute Pi executable resolution, bounded stdio input/output, approval decision validation/transactional rejection audit, and run-record stale-snapshot write races.
+- Stage 9 final security/concurrency code is `stage9/w1@a28bc83`; private GUI shortcut/install synchronization is finalized at `stage9/w1@554083c`. The complete Electron runtime is installed locally under `%LOCALAPPDATA%\\pis-desktop`, with Desktop/Start Menu links and `Ctrl+Alt+P`; packaged startup stayed alive for 6 seconds and left no residual processes. Both commits are clean. The closure covers renderer command/argv injection, Electron navigation/preload gates, absolute Pi executable resolution, bounded stdio input/output, approval decision validation/transactional rejection audit, and run-record stale-snapshot write races.
 - Fresh Stage 9 checks: `npm test` 155 tests / 149 pass / 0 fail / 6 Windows skip; audit 0; desktop static smoke, package dry-run, desktop build, packaged startup smoke, diff check, and staged secret scan (0 hits) pass.
 - Shared reusable contract is `.agent@3dc2411`; `.agent` user-existing changes remain untouched. `pi-workflow` fresh checks are 95 tests / 93 pass / 0 fail / 2 skip, typecheck, UTF-8, and RPC smoke 33/risk 126.
 - Stage 10 public extraction is complete at clean `pis-harness@75f96bc` (10.0-10.6): 40 tests green, audit 0, secret scan 0, public-release gate passed, and the public harness/service/adapters/desktop/DSH contract/docs/CI surface is delivered.
