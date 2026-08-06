@@ -1,31 +1,19 @@
 # Changelog
 
-## Unreleased - 2026-08-06 Stage 9 security/concurrency closure and Stage 10 completion
+## [Unreleased] - 2026-08-06 Stage 9 security and concurrency closure
 
-- Synced the final Stage 9 closure from `stage9/w1@a28bc83`: renderer IPC cannot choose an executable or argv; Electron navigation and preload channel boundaries are explicit; Pi launch resolves absolute regular-file executables and Windows npm shims without shell; stdio input/output are bounded; run-record mutations are lock-protected transactions; approval decisions are explicit and rejection audit is transactional.
-- Fresh Stage 9 evidence: `npm test` 155 tests / 149 pass / 0 fail / 6 Windows skip; audit 0; desktop static smoke, package dry-run, desktop build, packaged startup smoke, and diff check pass; staged secret scan found 0 hits.
-- Private GUI shortcut synchronization is finalized at `stage9/w1@554083c`: the complete Electron runtime is installed under `%LOCALAPPDATA%\\pis-desktop`, and Desktop/Start Menu shortcuts plus `Ctrl+Alt+P` are verified locally. The runtime stayed alive for 6 seconds in a packaged startup smoke and exited with no residual `pis-desktop.exe` processes. These generated artifacts are intentionally not in Git.
-- Stage 10 public extraction is complete at `pis-harness@75f96bc` (10.0-10.6): 40 tests green, audit 0, secret scan 0, public-release gate passed; public harness core/service/adapters/desktop, DSH contract adapter, examples, skill, docs, and CI are delivered. Private provider records, paths, memory, and skills were not exported.
+- Renderer IPC no longer accepts `command`/`argv` overrides for `runs.start` or `runs.resume`; preload uses a fixed channel allowlist, frame IDs/payloads are strict, and Electron rejects unexpected navigation/webviews with a renderer URL check.
+- Pi discovery now requires an absolute regular-file executable (absolute PATH entries only); Windows npm `.cmd` shims are converted to `node + script argv` without enabling shell execution.
+- Stdio framing is byte-bounded at 4 MiB with a bounded in-flight queue; run-record state mutations use per-run lock-protected read-modify-write transactions.
+- Approval rejection is recorded in the same run-record transaction as the failed status; `approval.decide` requires an explicit boolean decision; stdio output responses stop at a bounded backpressure cap instead of flooding a disconnected client.
+- Fresh verification: `npm test` = 155 tests / 149 pass / 0 fail / 6 Windows skip; `npm audit --audit-level=high` = 0 vulnerabilities; desktop static smoke, package dry-run, desktop build, packaged startup smoke, and `git diff --check` pass.
+- Added the private-machine shortcut installer: copies the complete verified Electron runtime to `%LOCALAPPDATA%\\pis-desktop`, creates Desktop/Start Menu shortcuts, and assigns `Ctrl+Alt+P` to the Desktop shortcut. Generated local artifacts remain outside Git.
 
-## Unreleased - 2026-08-05 Stage 9 Wave 1 closure
+## [Unreleased] - 2026-08-05 Wave 1 bounded run records
 
-- Synced the A07 bounded run-record consumer fix from `stage9/w1@7aba0e8`: persisted run JSON is capped at 1 MiB and read through a file descriptor; oversized or malformed records are ignored.
-- Synced shared workflow contract/docs from `.agent@a70d375` (`pi-workflow-control` and changelog).
-- Fresh evidence: `stage9/w1` has 143 tests / 137 pass / 0 fail / 6 Windows skip, executable build and `npm audit --omit=dev` (0 vulnerabilities); `pi-workflow` has 94 tests / 92 pass / 0 fail / 2 Windows skip under Corepack npm 12.0.2, typecheck, UTF-8, and RPC smoke all pass.
-
-## [Unreleased] - 2026-08-05(阶段 9 Wave 1)
-
-- Wave 1 headless service 核心(A05–A10)全部落地并经主 Agent复核,代码位于 worktree `stage9/w1`(branch `stage9/w1`),实现提交 `198d857`,安全复核提交 `221287d`;pi-workflow 仓库零改动(纯只读消费)。
-- A05 service facade:`src/service/index.js` 组合根,无 Electron 依赖,可被 `pis service` daemon 或未来 GUI main 托管;settings()/paths() 提供查询面。
-- A06 providers 域:`src/service/providers.js` 18 个操作(list/current/getStack/show/ping/add/use/setStack/metadata/off/remove/rename/modify/importCcSwitch/restore/doctor),maskedProfile 永不回传 apiKey;import-ccs dry-run/结果同样只回传 maskedProfile,service 层可被 GUI renderer 经 IPC 间接调用,明文 key 不出 service。
-- A07 runs 域:`src/harness/runs/`。run 记录 `~/.pis/runs/<runId>.json`(writeTextAtomic 原子写);lease 同 owner 复活可重取、异 owner 60s 心跳新鲜期拒绝;start/pause(win32 不支持优雅暂停,明示)/resume/cancel/poll;状态派生(GATE 拦截→waiting_approval、暂停→suspended、崩溃→crashed)。
-- A08 Pi 适配:`src/harness/pi-client/`。spawn argv 数组 + 显式安全 env 白名单 + detached;diagnostics/doctor 检查复用同一白名单;`allowGates` 只从受信 option 注入;GATE_BLOCK_MARKER 与 `.agent/pi-workflow/extensions/completion-gate.ts` 逐字一致;权威路径核验为 `<project>/.pi/workflow/state.json` 与 completion.json(.failed.json),修正 wave 0 architecture 文档的 `.pi/state.json` 笔误。
-- A09 会话观察:`src/harness/session/` 只读 manifest/evidence jsonl/心跳,evidence 单文件 4 MiB 有界读。
-- A10 IPC:`src/ipc/channels.js` 五通道(providers/runs/approval/evidence/settings/diagnostics)契约 + dispatch;`src/ipc/stdio.js` 行协议 daemon;`pis service` 子命令已挂进 `src/cli.js`。
-- approval 审计闭环:waiting_approval 直接恢复 = 隐式批准,必落账 grant 再消费;rejected run 拒绝 resume;spawn 失败(含同步参数错误)结构化落账不崩 daemon;close/error 按 child+attempt 身份收敛并清理 finished child,不覆写 cancelled/旧 attempt。
-- 防御性边界:state/completion JSON 1 MiB 有界读,session heartbeat/runId 与 runs 文件路径拒绝 traversal/ADS 形态;所有新增回归均不回传原始 key。
-- 验证:全量 **142 tests / 136 pass / 0 fail / 6 Windows skip**;focused A05–A10 45/45;真实 `pis service` 进程端到端帧往返通过;`npm.cmd run build:exe` 成功,`dist/pis.exe --version` 返回 `1.2.0`;`npm.cmd audit --omit=dev --audit-level=high` 为 0 vulnerabilities;diff check 与新增行 secret scan 全过。
-- Wave 2 遗留:路由域(A11)、approval UI 面(GUI 未开工)、IPC 身份与 payload shape 校验、resume argv/会话参数、Pi executable 绝对路径、双进程 runs 写竞争、`dist/pis-desktop.exe` 打包与 Electron preload CJS;detached 孤儿孙进程和 Windows ACL 仍为既有接受风险。
+- A07 run-record reads now enforce a 1 MiB cap and use descriptor-based bounded reads; oversized or malformed records are ignored instead of being parsed without a limit.
+- Added regression coverage for oversized records in `test/harness.runs.test.js`.
+- Verification: `npm test` 143 tests / 137 pass / 0 fail / 6 Windows skip; `npm run build:exe`; `npm audit --omit=dev` (0 vulnerabilities); `dist/pis.exe --version` and `--help`.
 
 ## [Unreleased] - 2026-08-05(阶段 9 Wave 0)
 
@@ -156,13 +144,3 @@
 - 安全:终端输出全程 key 脱敏;只托管自己创建的 provider 条目,同名非托管条目拒绝覆盖
 - 测试:29 个 node:test(单元 + CLI 子进程 + 真实 pi 0.82.1 端到端,沙箱 `PI_CODING_AGENT_DIR`)
 - 2026-07-26 项目启动:实现计划见 docs/plans/2026-07-26-pis-v1.md
-## Unreleased - 2026-08-05 Stage 9 Wave 2A
-
-- Synced consumer commit `stage9/w1@6d748bd`: project Agent route preview/apply, strict IPC payload/frame validation, bounded symlink-resistant session/verdict reads, provider restore/backups, and redacted approval audit history.
-- Shared `.agent` route contract now accepts only exact bounded `provider/model` references and never rewrites bundled frontmatter.
-- Verification: pis 148 / 142 pass / 0 fail / 6 Windows skip; pi-workflow 95 / 93 pass / 0 fail / 2 Windows skip; typecheck, audit, diff check, and static desktop smoke pass.
-## Unreleased - 2026-08-05 Stage 9 Wave 2B
-
-- Consumer delivery now includes the Electron desktop boundary and reproducible `dist/pis-desktop.exe` packaging; generated runtime files remain ignored.
-- The shared route/IPC/session contract is synchronized with the desktop security requirements: sandboxed preload, strict IPC, masked provider data, bounded evidence reads, and project-only route writes.
-- Fresh evidence: pis 148 / 142 pass / 0 fail / 6 Windows skip; pi-workflow 95 / 93 pass / 0 fail / 2 Windows skip; typecheck, UTF-8, RPC, audit, desktop static smoke, package dry-run, build, and startup smoke pass.

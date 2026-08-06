@@ -80,6 +80,9 @@ package.json、workflow manifest、memory、CHANGELOG、控制 skill:**只由主
 
 - 传输:renderer→main 用 `ipcRenderer.invoke`(request/response);service 内部分层调用同构函数。
 - 消息:全部走 `{requestId, channel, payload}`;payload 永远不含明文 key(service 层脱敏后再上界)。
+
+- Renderer-facing `runs.start` and `runs.resume` accept only project/run identity; executable and argv overrides are service-internal test hooks, never IPC payload fields. The preload bridge checks a fixed channel set, and the main process accepts only the expected local renderer URL.
+- JSONL input is parsed with a byte-bounded framer (4 MiB) and bounded in-flight queue; per-run mutations use a lock-protected read-modify-write transaction so GUI and daemon stale snapshots cannot overwrite each other.
 - 通道分三组(示例,最终以 `src/ipc/channels.js` 为准):
 
 ```

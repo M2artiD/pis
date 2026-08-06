@@ -3,6 +3,7 @@
   "version": "1.2.0",
   "description": "pi provider manager for ccs users — 反代一键接入 pi coding agent",
   "type": "module",
+  "main": "desktop/main/main.mjs",
   "bin": {
     "pis": "bin/pis.js"
   },
@@ -12,6 +13,7 @@
   "files": [
     "bin/",
     "src/",
+    "desktop/",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
@@ -27,8 +29,11 @@
     "openai"
   ],
   "scripts": {
-    "test": "node --experimental-sqlite --test",
+    "test": "node --experimental-sqlite --test \"test/*.test.js\"",
     "build:exe": "node scripts/build-exe.mjs",
+    "desktop:dev": "electron .",
+    "build:desktop": "node scripts/build-desktop.mjs",
+    "desktop:smoke": "node scripts/desktop-smoke.mjs",
     "prepare": "husky"
   },
   "license": "MIT",
@@ -40,6 +45,8 @@
   "devDependencies": {
     "@commitlint/cli": "^21.2.1",
     "@commitlint/config-angular": "^21.2.0",
+    "@electron/packager": "20.1.1",
+    "electron": "43.3.0",
     "esbuild": "^0.28.1",
     "husky": "^9.1.7",
     "postject": "^1.0.0-alpha.6"

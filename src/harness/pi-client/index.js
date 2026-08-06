@@ -1,0 +1,191 @@
+// Pi 子进程适配器(A08)。
+// 契约:所有调用 argv 数组、无 shell 拼接;env 只注入白名单变量;
+// 子进程 detached 以便 GUI 关闭后 run 继续;stdout/stderr 有界收集。
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, lstatSync, fstatSync, openSync, readSync, closeSync, realpathSync, statSync, readFileSync } from 'node:fs';
+import { delimiter, dirname, isAbsolute, join } from 'node:path';
+
+const WIN = process.platform === 'win32';
+const STREAM_CAP = 4 * 1024 * 1024; // 与 secret-scan 预算同级,防 OOM
+const STATE_CAP = 1 * 1024 * 1024;
+const SAFE_ENV_KEYS = new Set([
+  'PATH', 'Path', 'PATHEXT', 'ComSpec', 'SYSTEMROOT',
+  'HOME', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH',
+  'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'TMPDIR',
+  'TERM', 'COLORTERM', 'LANG', 'LC_ALL', 'LC_CTYPE',
+  'PI_CODING_AGENT_DIR', 'PIS_HOME', 'PI_WORKFLOW_TEST_MODE', 'FAKE_PI_MODE',
+  'PI_WORKFLOW_RUN_ID', 'PI_WORKFLOW_SESSION_ID', 'PI_WORKFLOW_AGENT_ROUTE_FILE',
+]);
+
+// headless gate 拦截的固定错误文案(completion-gate.ts 原文,用于 approval 识别)
+export const GATE_BLOCK_MARKER = 'Project completion commands are blocked in headless mode. Set PI_WORKFLOW_ALLOW_GATES=1 only for a trusted project.';
+
+// 测试/沙箱可用 PI_BIN 指到假 pi 脚本;默认走 PATH
+export function resolvePiCommand(env = process.env) {
+  if (env.PI_BIN !== undefined) {
+    if (typeof env.PI_BIN !== 'string' || !isAbsolute(env.PI_BIN)) {
+      throw new Error('PI_BIN must be an absolute path');
+    }
+    const resolved = executablePath(env.PI_BIN);
+    if (!resolved) throw new Error(`PI_BIN is not a regular file: ${env.PI_BIN}`);
+    return resolved;
+  }
+  const pathValue = env.Path ?? env.PATH ?? '';
+  const names = WIN ? ['pi.exe', 'pi.cmd', 'pi'] : ['pi'];
+  for (const dir of String(pathValue).split(delimiter)) {
+    if (!dir || !isAbsolute(dir)) continue;
+    for (const name of names) {
+      const resolved = executablePath(join(dir, name));
+      if (resolved) return resolved;
+    }
+  }
+  throw new Error('Pi executable not found in an absolute PATH entry');
+}
+
+function executablePath(candidate) {
+  try {
+    const real = realpathSync(candidate);
+    return statSync(real).isFile() ? real : null;
+  } catch {
+    return null;
+  }
+}
+
+export function detectPi({ env = process.env } = {}) {
+  let command;
+  try {
+    command = resolvePiCommand(env);
+    const launch = launchSpec(command, ['--version']);
+    const r = spawnSync(launch.command, launch.argv, {
+      encoding: 'utf8', shell: false, timeout: 15000, env: buildSafeEnv({ base: env }),
+    });
+    return r.status === 0 && String(r.stdout ?? '').trim()
+      ? { found: true, version: String(r.stdout).trim(), command }
+      : { found: false, command };
+  } catch {
+    return { found: false, command: command ?? null };
+  }
+}
+
+// 只注入白名单变量;allowGates 仅用于 approval 单次重放 attempt(architecture §5.5)
+export function buildRunEnv({ allowGates = false, extra = {}, base = process.env, runId = null, sessionId = null, agentRouteFile = null } = {}) {
+  const contract = {
+    ...buildSafeEnv({ base }),
+    ...buildSafeEnv({ base: extra }),
+    PI_WORKFLOW_ACTIVE: '1',
+    ...(allowGates ? { PI_WORKFLOW_ALLOW_GATES: '1' } : {}),
+  };
+  if (runId) contract.PI_WORKFLOW_RUN_ID = String(runId);
+  if (sessionId) contract.PI_WORKFLOW_SESSION_ID = String(sessionId);
+  if (agentRouteFile) contract.PI_WORKFLOW_AGENT_ROUTE_FILE = String(agentRouteFile);
+  return contract;
+}
+
+export function buildSafeEnv({ base = process.env } = {}) {
+  return pickSafeEnv(base);
+}
+
+function pickSafeEnv(source = {}) {
+  const out = {};
+  for (const key of SAFE_ENV_KEYS) {
+    if (source[key] !== undefined) out[key] = String(source[key]);
+  }
+  return out;
+}
+
+// v1 argv = pi-workflow 委托契约的 entry(`pi --no-session` ephemeral 进程)。
+// TODO(Wave 1 核验项):resume 的精确会话参数需与 A09 扩展对齐后固化为常量;
+// 当前 resume 与 run 的差异体现在 env/runId 复用,argv 保持最小面。
+export function buildRunArgv({ resume = false, sessionId = null, sessionFile = null } = {}) {
+  if (sessionFile) return ['--session', String(sessionFile), ...(resume ? ['--resume'] : [])];
+  if (sessionId) return ['--session-id', String(sessionId), ...(resume ? ['--resume'] : [])];
+  return ['--no-session'];
+}
+
+// 保头截断:gate 拦截文案打印在 stderr 早期,截头会丢识别信号,故丢尾部。
+function cap(s) {
+  return s.length > STREAM_CAP ? s.slice(0, STREAM_CAP) : s;
+}
+
+export function spawnPi({ command = 'pi', argv = [], cwd, env = {}, detached = true, allowGates = false } = {}) {
+  if (typeof command !== 'string' || !command.trim()) throw new TypeError('Pi command 必须是非空字符串');
+  if (!Array.isArray(argv) || argv.some((arg) => typeof arg !== 'string')) {
+    throw new TypeError('Pi argv 必须是字符串数组');
+  }
+  const launch = launchSpec(command, argv);
+  const child = spawn(launch.command, launch.argv, {
+    cwd,
+    // Do not inherit arbitrary parent variables: API keys and shell hooks
+    // are not part of the Pi child contract.
+    env: buildRunEnv({ base: process.env, extra: env, allowGates }),
+    detached,
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  let outBuf = '';
+  let errBuf = '';
+  child.stdout?.on('data', (d) => { outBuf = cap(outBuf + d.toString('utf8')); });
+  child.stderr?.on('data', (d) => { errBuf = cap(errBuf + d.toString('utf8')); });
+  return { child, stdout: () => outBuf, stderr: () => errBuf };
+}
+
+function launchSpec(command, argv) {
+  if (!WIN || !/\.cmd$/i.test(command)) return { command, argv };
+  try {
+    const shim = readFileSync(command, 'utf8');
+    const match = shim.match(/"%_prog%"\s+"([^"]+)"\s+%\*/i);
+    if (!match) throw new Error('unsupported Pi cmd shim');
+    const script = match[1].replace(/^%dp0%[\\/]/i, `${dirname(command)}\\`);
+    const node = existsSync(join(dirname(command), 'node.exe')) ? join(dirname(command), 'node.exe') : process.execPath;
+    return { command: node, argv: [script, ...argv] };
+  } catch (error) {
+    throw new Error(`unsupported Windows Pi shim: ${error?.message ?? error}`);
+  }
+}
+
+// approval 识别:attempt 的 stderr 出现 gate 拦截文案即判定 waiting_approval
+export function isGateBlocked(text) {
+  return typeof text === 'string' && text.includes(GATE_BLOCK_MARKER);
+}
+
+// pi-workflow 状态文件读取(权威路径:.pi/workflow/ 目录)
+export function stateFilePath(projectDir) {
+  return join(projectDir, '.pi', 'workflow', 'state.json');
+}
+export function completionFilePath(projectDir, failed = false) {
+  return join(projectDir, '.pi', 'workflow', failed ? 'completion.failed.json' : 'completion.json');
+}
+
+export function readStateFile(projectDir) {
+  const p = stateFilePath(projectDir);
+  if (!existsSync(p)) return null;
+  return readJsonBounded(p);
+}
+
+export function readCompletionFile(projectDir, failed = false) {
+  const p = completionFilePath(projectDir, failed);
+  if (!existsSync(p)) return null;
+  return readJsonBounded(p);
+}
+
+function readJsonBounded(file) {
+  let fd = null;
+  try {
+    if (!lstatSync(file).isFile()) return null;
+    fd = openSync(file, 'r');
+    const size = fstatSync(fd).size;
+    if (size > STATE_CAP) return null;
+    const buffer = Buffer.alloc(size);
+    let offset = 0;
+    while (offset < size) {
+      const count = readSync(fd, buffer, offset, size - offset, null);
+      if (count === 0) break;
+      offset += count;
+    }
+    return JSON.parse(buffer.subarray(0, offset).toString('utf8'));
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) closeSync(fd);
+  }
+}

@@ -13,6 +13,7 @@ import { piAgentDir, piModelsPath, piSettingsPath, pisBackupDir } from './paths.
 import { mapClaudeRow, mapCodexRow, preferCurrentProviderRows, readCcSwitchProviders } from './ccswitch.js';
 import { pingUrl } from './ping.js';
 import { renderEnv, mergeEnv } from './envfile.js';
+import { buildSafeEnv } from './harness/pi-client/index.js';
 
 const HELP = `pis — pi provider manager(面向 ccs 用户)
 
@@ -396,11 +397,12 @@ export function cmdRestore(env) {
 
 export async function cmdDoctor(opts, env) {
   let bad = 0;
+  const safeEnv = buildSafeEnv({ base: env });
   const check = (label, pass, hint) => {
     console.log(`${pass ? chalk.green('√') : chalk.red('✗')} ${label}${pass || !hint ? '' : ' — ' + hint}`);
     if (!pass) bad++;
   };
-  const pi = spawnSync('pi', ['--version'], { encoding: 'utf8', shell: WIN });
+  const pi = spawnSync('pi', ['--version'], { encoding: 'utf8', shell: WIN, env: safeEnv });
   check(`pi 可执行${pi.status === 0 ? '(v' + pi.stdout.trim() + ')' : ''}`, pi.status === 0, '安装:npm i -g --ignore-scripts @earendil-works/pi-coding-agent');
   const agentDir = piAgentDir(env);
   check(`agent 目录 ${agentDir}`, existsSync(agentDir), '先运行一次 pi');
@@ -420,7 +422,7 @@ export async function cmdDoctor(opts, env) {
   }
   for (const tool of ['fd', 'rg']) {
     const local = join(homedir(), '.pi', 'agent', 'bin', tool + (WIN ? '.exe' : ''));
-    const onPath = spawnSync(tool, ['--version'], { encoding: 'utf8', shell: WIN }).status === 0;
+    const onPath = spawnSync(tool, ['--version'], { encoding: 'utf8', shell: WIN, env: safeEnv }).status === 0;
     check(`${tool} 可用`, existsSync(local) || onPath, 'pi 启动时会尝试下载;或手动放入 ~/.pi/agent/bin');
   }
   if (opts.net && store.active) {
@@ -452,6 +454,18 @@ export async function run(argv, env = process.env) {
   }
   if (first === 'help' || first === '-h' || first === '--help') { console.log(HELP); return 0; }
   if (first === 'version' || first === '-v' || first === '--version') { console.log(pkgVersion()); return 0; }
+  // A10 service daemon:stdin 每行一个 JSON-RPC 帧,常驻直到 stdin EOF(命令面不同,提前分流)
+  if (first === 'service') {
+    const { createService } = await import('./service/index.js');
+    const { serveStdio } = await import('./ipc/stdio.js');
+    const service = createService({ env });
+    const srv = serveStdio(service, { input: process.stdin, output: process.stdout });
+    process.stdout.write(JSON.stringify({ id: null, channel: 'system.greeting', ok: true, result: { greeting: `pis service ${pkgVersion()}` } }) + '\n');
+    return new Promise((resolve) => {
+      process.stdin.on('end', () => { srv.close(); service.close(); resolve(0); });
+      process.stdin.on('error', () => { srv.close(); service.close(); resolve(0); });
+    });
+  }
 
   let code = 0;
   const guard = (fn) => async (...args) => {
