@@ -209,3 +209,10 @@
 - Shared workflow route consumption is recorded in `.agent` without changing bundled Agent frontmatter or the user's existing skill/routing files.
 - Evidence: pis 148 tests (142 pass, 6 Windows skip), pi-workflow 95 (93 pass, 2 Windows skip), typecheck, audit, diff check, and desktop static smoke pass.
 - Next: Wave 2B Electron desktop packaging and startup smoke; generated Electron runtime files remain ignored under `dist/`.
+
+## 2026-08-05 Stage 9 Wave 2B closure
+
+- Electron desktop consumer committed at `stage9/w1@cac635f`: sandboxed main/preload boundary (contextIsolation/sandbox/CSP `default-src 'none'`), strict IPC via `handleFrame`, renderer views for providers/routes/runs/evidence/settings/diagnostics including approval approve-once/reject actions; preload is CJS as sandbox requires.
+- Packaging via `scripts/build-desktop.mjs` produces `dist/pis-desktop.exe` (Electron 43.3.0, offline zip cache as build acceleration only); `scripts/desktop-smoke.mjs` enforces the security settings statically; `.pi/workflow.json` gained a `desktop-bundle-built` requirement (regular file ≥ 50 MiB) and `desktop/` in allowedPaths.
+- Remaining accepted risk: a clean machine needs network access to the pinned Electron artifact (cache path is not a substitute for TLS download); detached orphan grandchild processes and Windows ACL inheritance remain the pre-existing accepted risks.
+- Evidence: stage9 pis 148 / 142 pass / 0 fail / 6 Windows skip; `npm audit --audit-level=high` 0; pi-workflow 95 / 93 pass / 0 fail / 2 skip; typecheck/UTF-8/RPC, package dry-run, static smoke, build, and 5-second packaged startup smoke pass.
