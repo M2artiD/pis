@@ -6,6 +6,7 @@
 - Fresh Stage 9 checks: `npm test` 155 tests / 149 pass / 0 fail / 6 Windows skip; audit 0; desktop static smoke, package dry-run, desktop build, packaged startup smoke, diff check, and staged secret scan (0 hits) pass.
 - Shared reusable contract is `.agent@3dc2411`; `.agent` user-existing changes remain untouched. `pi-workflow` fresh checks are 95 tests / 93 pass / 0 fail / 2 skip, typecheck, UTF-8, and RPC smoke 33/risk 126.
 - Stage 10 public extraction is complete at clean `pis-harness@75f96bc` (10.0-10.6): 40 tests green, audit 0, secret scan 0, public-release gate passed, and the public harness/service/adapters/desktop/DSH contract/docs/CI surface is delivered.
+- GitHub sync: `M2artiD/pis` `main` is `183b177`; sanitized private Stage 9 consumer is remote `stage9/w1@88f7632`. The original local `stage9/w1` history remains unchanged locally; npm was not published and `pis-harness` was not touched.
 - Remaining external/future risks: CLI key shell history, upstream Pi dependency update, DeepSeek 402 balance, clean-machine Electron download, Windows ACL, and detached grandchild cleanup.
 
 ## 2026-08-05 Stage 9 Wave 1 closure (historical)

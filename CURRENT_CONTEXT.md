@@ -7,6 +7,7 @@
 - Shared workflow sync is `.agent@3dc2411`; its control skill records the same desktop consumer boundary. `.agent` user-existing changes remain untouched.
 - Stage 10 public extraction is complete in clean-history `pis-harness@75f96bc` (10.0-10.6): 40 tests green, audit 0, secret scan 0, public-release gate passed, Electron control plane, JSON-RPC service, adapters, DSH contract adapter, examples, skill, docs, and CI delivered.
 - Git boundary: `stage9/w1` and `pis-harness/main` are clean; this `pis` synchronization is scoped to the three handoff documents. `.agent` retains the user's pre-existing modifications/untracked skill files.
+- GitHub boundary: `M2artiD/pis` `main` is `183b177` and `stage9/w1` is `88f7632` (squashed release tree after GitHub rejected a historical token-shaped test fixture); no npm publish was performed. `pis-harness` has no remote and was not modified.
 
 一页纸现状(2026-08-06):
 
