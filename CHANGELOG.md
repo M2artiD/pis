@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased] - 2026-08-06 Stage 9 desktop launch/package correction
+
+- Fixed packaged Electron Pi discovery: Windows npm shims no longer fall back to the Electron host executable, preventing recursive desktop self-launch during Pi detection.
+- Added deterministic Node resolution (shim-adjacent `node.exe`, explicit `PIS_NODE_EXE`, then absolute `PATH` entries) and reject non-Node packaged hosts.
+- Corrected Electron Packager path normalization for relative, Windows/UNC, and POSIX paths so development-only content is excluded from the application archive.
+- Added regression coverage. Fresh verification: `npm test` = 158 tests / 152 pass / 0 fail / 6 Windows skip; desktop smoke; high-level audit 0; desktop build; packaged startup smoke; diff and secret-shaped scans.
+
 ## [Unreleased] - 2026-08-06 Stage 9 security and concurrency closure
 
 - Renderer IPC no longer accepts `command`/`argv` overrides for `runs.start` or `runs.resume`; preload uses a fixed channel allowlist, frame IDs/payloads are strict, and Electron rejects unexpected navigation/webviews with a renderer URL check.

@@ -3,7 +3,7 @@
 // 子进程 detached 以便 GUI 关闭后 run 继续;stdout/stderr 有界收集。
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, fstatSync, openSync, readSync, closeSync, realpathSync, statSync, readFileSync } from 'node:fs';
-import { delimiter, dirname, isAbsolute, join } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join } from 'node:path';
 
 const WIN = process.platform === 'win32';
 const STREAM_CAP = 4 * 1024 * 1024; // 与 secret-scan 预算同级,防 OOM
@@ -55,7 +55,7 @@ export function detectPi({ env = process.env } = {}) {
   let command;
   try {
     command = resolvePiCommand(env);
-    const launch = launchSpec(command, ['--version']);
+    const launch = launchSpec(command, ['--version'], { env });
     const r = spawnSync(launch.command, launch.argv, {
       encoding: 'utf8', shell: false, timeout: 15000, env: buildSafeEnv({ base: env }),
     });
@@ -112,7 +112,7 @@ export function spawnPi({ command = 'pi', argv = [], cwd, env = {}, detached = t
   if (!Array.isArray(argv) || argv.some((arg) => typeof arg !== 'string')) {
     throw new TypeError('Pi argv 必须是字符串数组');
   }
-  const launch = launchSpec(command, argv);
+  const launch = launchSpec(command, argv, { env: { ...process.env, ...env } });
   const child = spawn(launch.command, launch.argv, {
     cwd,
     // Do not inherit arbitrary parent variables: API keys and shell hooks
@@ -129,14 +129,34 @@ export function spawnPi({ command = 'pi', argv = [], cwd, env = {}, detached = t
   return { child, stdout: () => outBuf, stderr: () => errBuf };
 }
 
-function launchSpec(command, argv) {
+export function resolveNodeExecutable({ command, env = process.env, runtimeExecPath = process.execPath, runtimeIsElectron = Boolean(process.versions.electron) } = {}) {
+  const adjacent = executablePath(join(dirname(command), 'node.exe'));
+  if (adjacent) return adjacent;
+  if (typeof env.PIS_NODE_EXE === 'string' && isAbsolute(env.PIS_NODE_EXE)) {
+    const configured = executablePath(env.PIS_NODE_EXE);
+    if (configured) return configured;
+  }
+  const pathValue = env.Path ?? env.PATH ?? '';
+  for (const dir of String(pathValue).split(delimiter)) {
+    if (!dir || !isAbsolute(dir)) continue;
+    const candidate = executablePath(join(dir, 'node.exe'));
+    if (candidate) return candidate;
+  }
+  const runtimeName = typeof runtimeExecPath === 'string' ? basename(runtimeExecPath).toLowerCase() : '';
+  if (!runtimeIsElectron && /^(?:node|node\.exe)$/.test(runtimeName) && executablePath(runtimeExecPath)) {
+    return runtimeExecPath;
+  }
+  throw new Error('Node executable not found for Windows Pi shim');
+}
+
+export function launchSpec(command, argv, options = {}) {
   if (!WIN || !/\.cmd$/i.test(command)) return { command, argv };
   try {
     const shim = readFileSync(command, 'utf8');
     const match = shim.match(/"%_prog%"\s+"([^"]+)"\s+%\*/i);
     if (!match) throw new Error('unsupported Pi cmd shim');
     const script = match[1].replace(/^%dp0%[\\/]/i, `${dirname(command)}\\`);
-    const node = existsSync(join(dirname(command), 'node.exe')) ? join(dirname(command), 'node.exe') : process.execPath;
+    const node = resolveNodeExecutable({ command, ...options });
     return { command: node, argv: [script, ...argv] };
   } catch (error) {
     throw new Error(`unsupported Windows Pi shim: ${error?.message ?? error}`);

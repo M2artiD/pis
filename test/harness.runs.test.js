@@ -48,6 +48,59 @@ test('A08 detectPi: PI_BIN 指向 node 时 found', () => {
   assert.equal(piClient.resolvePiCommand({ PI_BIN: process.execPath }), process.execPath);
 });
 
+test('A08 Node fallback rejects a packaged non-Node host', () => {
+  assert.equal(piClient.resolveNodeExecutable({
+    command: process.platform === 'win32' ? 'C:\\shim\\pi.cmd' : '/tmp/pi.cmd',
+    env: { Path: '' },
+    runtimeExecPath: process.execPath,
+    runtimeIsElectron: false,
+  }), process.execPath);
+  assert.throws(() => piClient.resolveNodeExecutable({
+    command: process.platform === 'win32' ? 'C:\\shim\\pi.cmd' : '/tmp/pi.cmd',
+    env: { Path: '' },
+    runtimeExecPath: process.platform === 'win32' ? 'C:\\installed\\pis.exe' : '/opt/pis',
+    runtimeIsElectron: false,
+  }), /Node executable/);
+});
+
+test('A08 packaged Electron: Pi cmd shim resolves Node from PATH and never self-launches', { skip: process.platform !== 'win32' }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pis-pi-shim-'));
+  try {
+    const shimDir = join(dir, 'shim');
+    const nodeDir = join(dir, 'runtime');
+    mkdirSync(shimDir);
+    mkdirSync(nodeDir);
+    const shim = join(shimDir, 'pi.cmd');
+    const node = join(nodeDir, 'node.exe');
+    writeFileSync(shim, 'endLocal & "%_prog%" "%dp0%\\node_modules\\fake\\cli.js" %*\n');
+    writeFileSync(node, 'fixture');
+    const spec = piClient.launchSpec(shim, ['--version'], {
+      env: { Path: nodeDir },
+      runtimeExecPath: 'C:\\installed\\pis-desktop.exe',
+      runtimeIsElectron: true,
+    });
+    assert.equal(spec.command, node);
+    assert.notEqual(spec.command, 'C:\\installed\\pis-desktop.exe');
+    assert.deepEqual(spec.argv, [join(shimDir, 'node_modules', 'fake', 'cli.js'), '--version']);
+
+    const configured = piClient.launchSpec(shim, ['--version'], {
+      env: { Path: '', PIS_NODE_EXE: node },
+      runtimeExecPath: 'C:\\installed\\pis-desktop.exe',
+      runtimeIsElectron: true,
+    });
+    assert.equal(configured.command, node);
+
+    rmSync(node);
+    assert.throws(() => piClient.launchSpec(shim, ['--version'], {
+      env: { Path: '' },
+      runtimeExecPath: 'C:\\installed\\pis-desktop.exe',
+      runtimeIsElectron: true,
+    }), /Node executable/);
+  } finally {
+    cleanup(dir);
+  }
+});
+
 test('A08 buildRunEnv: 白名单注入,allowGates 默认关闭', () => {
   const base = piClient.buildRunEnv({
     base: { PATH: '/safe', SECRET_KEY: 'should-not-pass', NODE_OPTIONS: '--require evil' },

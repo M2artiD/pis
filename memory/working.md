@@ -199,3 +199,9 @@
 - Fresh verification: stage9 `npm test` = 155 tests / 149 pass / 0 fail / 6 Windows skip; `npm audit --audit-level=high` = 0; desktop static smoke, `npm pack --dry-run`, `npm run build:desktop`, packaged startup smoke (6 seconds alive, controlled exit), and `git diff --check` pass.
 - Private GUI shortcut sync is now reproducible with `scripts/install-desktop-shortcut.ps1`; the complete Electron runtime is installed under `%LOCALAPPDATA%\\pis-desktop`, Desktop/Start Menu links are generated locally, and Desktop hotkey is `Ctrl+Alt+P`. These artifacts are intentionally not tracked.
 - Remaining: clean machines need network access for pinned Electron 43.3.0 unless the cache is prewarmed; CLI `add/modify` key shell history, upstream Pi dependency fixes, and DeepSeek 402 are external/future items.
+
+## 2026-08-06 desktop launch/package correction
+
+- Fixed Electron self-launch during Pi shim detection by resolving a real Node executable and rejecting non-Node packaged hosts.
+- Fixed Packager ignore normalization across relative, Windows/UNC, and POSIX path forms; added regression tests.
+- Verification: 158 tests / 152 pass / 0 fail / 6 Windows skip; audit 0; desktop build/startup smoke pass; scoped secret-shaped scan has zero matches.

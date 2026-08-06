@@ -21,3 +21,9 @@
 - `src/ipc/stdio.js` uses a 4 MiB byte framer and bounded in-flight queue. Run-record mutations use per-run lock-protected read-modify-write transactions.
 - Approval rejection is persisted transactionally with failed status; `approval.decide` requires an explicit boolean; stdio response writes are bounded under output backpressure. Fresh evidence: `npm test` 155 tests / 149 pass / 0 fail / 6 Windows skip; audit 0; desktop static smoke, package dry-run, desktop build, packaged startup smoke, and diff check pass. Remaining external risks: clean-machine Electron download needs network; add/modify CLI key history and upstream Pi dependency fixes remain candidates.
 - Private-machine GUI install is reproducible via `scripts/install-desktop-shortcut.ps1`: it installs the complete Electron runtime under `%LOCALAPPDATA%\\pis-desktop`, creates Desktop/Start Menu shortcuts, and binds `Ctrl+Alt+P`; generated `.lnk` and installed binaries stay outside Git.
+
+## 2026-08-06 desktop launch/package correction
+
+- The packaged Electron Pi shim path no longer uses the Electron host as a Node fallback, so Pi detection cannot recursively start the desktop executable.
+- Packaging filters normalize Packager's relative paths and Windows/UNC/POSIX absolute paths; development-only `dist`, Electron dependencies, tests, docs, and `.pi` content are excluded.
+- Fresh verification: 158 tests / 152 pass / 0 fail / 6 Windows skip; audit 0; desktop smoke/build/startup smoke pass; no secret-shaped matches in the scoped release diff.

@@ -1,8 +1,9 @@
 import { cpSync, copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { packager } from '@electron/packager';
+import { shouldIgnorePackagedPath } from './desktop-package-filter.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const outRoot = join(root, 'dist', 'desktop');
@@ -31,19 +32,7 @@ const electronZipDir = cachedElectronZipDir();
 rmSync(outRoot, { recursive: true, force: true });
 mkdirSync(join(root, 'dist'), { recursive: true });
 
-const ignore = (filePath) => {
-  const rel = relative(root, filePath).replaceAll('\\', '/');
-  return rel === 'dist' || rel.startsWith('dist/')
-    || rel === 'node_modules/electron' || rel.startsWith('node_modules/electron/')
-    || rel === 'node_modules/@electron' || rel.startsWith('node_modules/@electron/')
-    || rel === 'node_modules/.cache' || rel.startsWith('node_modules/.cache/')
-    || rel === '.git' || rel.startsWith('.git/')
-    || rel === '.pi' || rel.startsWith('.pi/')
-    || rel === 'test' || rel.startsWith('test/')
-    || rel === 'docs' || rel.startsWith('docs/')
-    || rel === 'memory' || rel.startsWith('memory/')
-    || rel === 'AGENTS.md' || rel === 'CURRENT_CONTEXT.md';
-};
+const ignore = (filePath) => shouldIgnorePackagedPath(filePath, root);
 
 console.log(`[desktop] packaging Electron ${electronVersion}`);
 if (electronZipDir) console.log(`[desktop] using cached Electron ZIP: ${electronZipDir}`);
@@ -63,7 +52,6 @@ const [appPath] = await packager({
   ignore,
 });
 
-const packagedExe = join(appPath, 'pis-desktop.exe');
 for (const entry of readdirSync(appPath)) {
   const source = join(appPath, entry);
   const destination = join(root, 'dist', entry);
