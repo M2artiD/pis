@@ -1,11 +1,16 @@
 # working.md — pis 交接记录
 
-## 2026-08-05 Stage 9 Wave 1 closure
+## 2026-08-06 current checkpoint
 
-- A07 run-record hardening landed in `stage9/w1@7aba0e8`: `RUN_RECORD_CAP` is 1 MiB, reads use an fd and bounded size, and oversized/malformed records are ignored.
-- `.agent@a70d375` records the shared `pi-workflow-control` contract update. No user-existing `.agent` skill/routing changes were staged.
-- Fresh checks: stage9 `npm test` 143/137/0/6, build:exe, audit (0 vulnerabilities), executable smoke, UTF-8/NUL and diff checks; pi-workflow via Corepack npm 12.0.2 `npm test` 94/92/0/2, typecheck, UTF-8 and RPC smoke 33/risk 126.
-- Next: Wave 2 remains A11 routing, approval UI, IPC identity/payload validation, resume argv/session parameters, Pi executable absolute-path policy, cross-process runs write coordination, and Electron packaging/preload CJS.
+- Stage 9 final security/concurrency code is `stage9/w1@a28bc83`; the branch is clean. It closes renderer command/argv injection, Electron navigation/preload gates, absolute Pi executable resolution, bounded stdio input/output, approval decision validation/transactional rejection audit, and run-record stale-snapshot write races.
+- Fresh Stage 9 checks: `npm test` 155 tests / 149 pass / 0 fail / 6 Windows skip; audit 0; desktop static smoke, package dry-run, desktop build, packaged startup smoke, diff check, and staged secret scan (0 hits) pass.
+- Shared reusable contract is `.agent@3dc2411`; `.agent` user-existing changes remain untouched. `pi-workflow` fresh checks are 95 tests / 93 pass / 0 fail / 2 skip, typecheck, UTF-8, and RPC smoke 33/risk 126.
+- Stage 10 public extraction is complete at clean `pis-harness@75f96bc` (10.0-10.6): 40 tests green, audit 0, secret scan 0, public-release gate passed, and the public harness/service/adapters/desktop/DSH contract/docs/CI surface is delivered.
+- Remaining external/future risks: CLI key shell history, upstream Pi dependency update, DeepSeek 402 balance, clean-machine Electron download, Windows ACL, and detached grandchild cleanup.
+
+## 2026-08-05 Stage 9 Wave 1 closure (historical)
+
+- A07 run-record hardening landed in `stage9/w1@7aba0e8`; subsequent Stage 9 waves superseded this checkpoint.
 
 ## 2026-08-05 阶段 9 Wave 1:headless service 核心(A05–A10)
 
@@ -208,7 +213,7 @@
 - Consumer implementation is `stage9-w1@6d748bd`: project Agent route overrides, strict IPC, bounded session/verdict reads, and redacted approval history are now documented and tested.
 - Shared workflow route consumption is recorded in `.agent` without changing bundled Agent frontmatter or the user's existing skill/routing files.
 - Evidence: pis 148 tests (142 pass, 6 Windows skip), pi-workflow 95 (93 pass, 2 Windows skip), typecheck, audit, diff check, and desktop static smoke pass.
-- Next: Wave 2B Electron desktop packaging and startup smoke; generated Electron runtime files remain ignored under `dist/`.
+- Historical checkpoint: at this point Wave 2B Electron desktop packaging and startup smoke remained; generated Electron runtime files stayed ignored under `dist/`.
 
 ## 2026-08-05 Stage 9 Wave 2B closure
 
@@ -216,3 +221,6 @@
 - Packaging via `scripts/build-desktop.mjs` produces `dist/pis-desktop.exe` (Electron 43.3.0, offline zip cache as build acceleration only); `scripts/desktop-smoke.mjs` enforces the security settings statically; `.pi/workflow.json` gained a `desktop-bundle-built` requirement (regular file ≥ 50 MiB) and `desktop/` in allowedPaths.
 - Remaining accepted risk: a clean machine needs network access to the pinned Electron artifact (cache path is not a substitute for TLS download); detached orphan grandchild processes and Windows ACL inheritance remain the pre-existing accepted risks.
 - Evidence: stage9 pis 148 / 142 pass / 0 fail / 6 Windows skip; `npm audit --audit-level=high` 0; pi-workflow 95 / 93 pass / 0 fail / 2 skip; typecheck/UTF-8/RPC, package dry-run, static smoke, build, and 5-second packaged startup smoke pass.
+## 2026-08-06 Stage 9/10 synchronization (current)
+
+- Stage 9 is closed at `stage9/w1@a28bc83`; Stage 10 is closed at `pis-harness@75f96bc`. Both feature/public trees are clean and all phase-boundary artifacts were reviewed and synchronized.
