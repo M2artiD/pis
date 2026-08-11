@@ -12,19 +12,28 @@ const JOURNAL_NAME = 'mutation.journal.json';
 const STALE_MS = 120_000;
 const lockContext = new AsyncLocalStorage();
 
+/** @param {NodeJS.ProcessEnv} env @returns {string} */
 function lockPath(env) { return join(pisHome(env), LOCK_DIR_NAME); }
+/** @param {NodeJS.ProcessEnv} env @returns {string} */
 function journalPath(env) { return join(pisHome(env), JOURNAL_NAME); }
 
+/** @param {number} pid @returns {boolean} */
 function pidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0 || pid > 0x7fffffff) return false;
   try {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return error?.code !== 'ESRCH';
+    const code = /** @type {{ code?: string }} */ (error)?.code;
+    return code !== 'ESRCH';
   }
 }
 
+/**
+ * @typedef {{ token: string; pid: number; operation: string; startedAt: string }} LockOwner
+ * @param {string} path
+ * @returns {LockOwner | null}
+ */
 function readOwner(path) {
   try {
     const owner = JSON.parse(readFileSync(join(path, 'owner.json'), 'utf8'));
@@ -35,10 +44,16 @@ function readOwner(path) {
   }
 }
 
+/** @param {string} path @returns {string | null} */
 function currentToken(path) {
   return lockContext.getStore()?.get(path) ?? null;
 }
 
+/**
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string} path
+ * @returns {boolean}
+ */
 function recoverStale(env, path) {
   let st;
   try { st = statSync(path); } catch { return false; }
@@ -60,6 +75,12 @@ function recoverStale(env, path) {
   return true;
 }
 
+/**
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string} operation
+ * @param {string[] | undefined} [targets]
+ * @returns {{ path: string; token: string }}
+ */
 function acquire(env, operation, targets) {
   const home = pisHome(env);
   mkdirSync(home, { recursive: true });
@@ -68,7 +89,7 @@ function acquire(env, operation, targets) {
   try {
     mkdirSync(path);
   } catch (error) {
-    if (error?.code !== 'EEXIST') throw error;
+    if (/** @type {{ code?: string }} */ (error)?.code !== 'EEXIST') throw error;
     recoverStale(env, path);
     try { mkdirSync(path); } catch { throw new Error('another pis mutation is in progress (retry shortly)'); }
   }
@@ -83,6 +104,10 @@ function acquire(env, operation, targets) {
   return { path, token };
 }
 
+/**
+ * @param {NodeJS.ProcessEnv} env
+ * @param {{ path: string; token: string } | null | undefined} lock
+ */
 function release(env, lock) {
   if (!lock) return;
   const { path, token } = lock;
@@ -96,6 +121,18 @@ function release(env, lock) {
   if (current?.token === token) rmSync(path, { recursive: true, force: true });
 }
 
+/**
+ * @typedef {{ operation?: string; targets?: string[] }} LockOptions
+ */
+
+/**
+ * @template T
+ * @param {NodeJS.ProcessEnv} env
+ * @param {() => T} fn
+ * @param {LockOptions} options
+ * @param {boolean} isAsync
+ * @returns {T | Promise<T>}
+ */
 function runWithLock(env, fn, options, isAsync) {
   const path = lockPath(env);
   if (currentToken(path)) return fn();
@@ -110,21 +147,40 @@ function runWithLock(env, fn, options, isAsync) {
     release(env, lock);
     throw error;
   }
-  if (isAsync || result?.then instanceof Function) {
+  if (isAsync) {
+    return Promise.resolve(result).finally(() => release(env, lock));
+  }
+  const promiseLike = /** @type {{ then?: unknown } | null | undefined} */ (result);
+  if (promiseLike?.then instanceof Function) {
     return Promise.resolve(result).finally(() => release(env, lock));
   }
   release(env, lock);
   return result;
 }
 
+/**
+ * @template T
+ * @param {NodeJS.ProcessEnv} env
+ * @param {() => T} fn
+ * @param {LockOptions} [options]
+ */
 export function withPisLock(env = process.env, fn, options = {}) {
-  return runWithLock(env, fn, options, false);
+  return /** @type {T} */ (runWithLock(env, fn, options, false));
 }
 
+/**
+ * @template T
+ * @param {NodeJS.ProcessEnv} env
+ * @param {() => T | Promise<T>} fn
+ * @param {LockOptions} [options]
+ * @returns {Promise<T>}
+ */
 export async function withPisLockAsync(env = process.env, fn, options = {}) {
   return runWithLock(env, fn, options, true);
 }
 
+/** @param {NodeJS.ProcessEnv} [env] @returns {string} */
 export function mutationLockPath(env = process.env) { return lockPath(env); }
+/** @param {NodeJS.ProcessEnv} [env] @returns {string} */
 export function mutationJournalPath(env = process.env) { return journalPath(env); }
 export const MUTATION_LOCK_STALE_MS = STALE_MS;

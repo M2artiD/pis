@@ -97,8 +97,8 @@ test('readCcSwitchProviders: result rows are bounded', async () => {
 });
 
 test('preferCurrentProviderRows:同名记录稳定优先 is_current,不依赖 SQL 顺序', () => {
-  const stale = { name: 'xixiapi.cc', settings_config: 'stale', is_current: 0 };
-  const current = { name: 'xixiapi.cc', settings_config: 'current', is_current: 1 };
+  const stale = { name: 'relay.example', settings_config: 'stale', is_current: 0 };
+  const current = { name: 'relay.example', settings_config: 'current', is_current: 1 };
   const other = { name: 'other', settings_config: 'other', is_current: 0 };
   assert.deepEqual(preferCurrentProviderRows([current, stale, other]), [current, other]);
   assert.deepEqual(preferCurrentProviderRows([stale, current, other]), [current, other]);

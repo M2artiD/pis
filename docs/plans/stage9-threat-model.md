@@ -48,7 +48,7 @@ renderer(不可信) ─ preload(最小面) ─ main ─ service ─ Pi 子进程
 - **缓解**:
   - 会话行协议(若启用)含 runId + 单调 seq + 长度上限(如 4 MiB/行,有界读);解析失败即视为协议错误而非静默跳过。**v1 不承诺 JSONL 为信号**——存活以子进程 alive + `state.json` 轮询为唯一可信信号(architecture §5.2),JSONL/心跳文件仅辅助。
   - 只把 stderr/日志当"文本",状态推进只信 `state.json` 磁盘事实(与完成门同一权威源)。
-  - spawn 用绝对路径解析 Pi 二进制 + 显式 cwd;`PATH` 白名单不做首版硬化,但拒绝相对路径可执行名(防注入同目录同名校验)。
+  - spawn 只接受绝对路径解析出的 Pi 二进制 + 显式 cwd；默认发现跳过相对 PATH 条目，Windows npm `.cmd` shim 会被解析为 node + script argv，不启用 shell。
   - Pi 崩溃恢复沿用 claim 存活/runId 语义(阶段 8),不发明新信任。
 - **归属**:FR-3.5、FR-5.2、A08/A09;验收=畸形 stdout 输入测试 + state 权威断言。
 
@@ -119,7 +119,7 @@ renderer(不可信) ─ preload(最小面) ─ main ─ service ─ Pi 子进程
 
 - 本机同权限进程可直接读 `~/.pis`(与 pi/cc-switch 同级;加密存储列为后续候选)。
 - 不做自动故障转移/自动重试策略(避免单职责外溢;429/5xx 只给手动重试)。
-- `PATH` hijack 非首版硬化项(绝对路径解析已降低暴露;完整 PATH 白名单列后续)。
+- PATH hijack is reduced by rejecting relative PATH entries and requiring a regular-file executable; full OS policy and Windows ACL hardening remain outside this stage.
 - Renderer 内容 100% 本地受信文件,无远程内容面(如有远程 update 再重评 CORS/CSP)。
 
 ## 5. 测试映射

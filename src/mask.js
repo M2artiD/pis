@@ -1,3 +1,7 @@
+/**
+ * @param {string} value
+ * @returns {string}
+ */
 export function maskSecret(value) {
   if (typeof value !== 'string' || value.length === 0) return '(空)';
   if (value.startsWith('$') || value.startsWith('!')) return value;

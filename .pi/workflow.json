@@ -1,9 +1,6 @@
 {
   "schemaVersion": 1,
-  "contextFiles": [
-    "CURRENT_CONTEXT.md",
-    "memory/working.md"
-  ],
+  "contextFiles": [],
   "completion": {
     "requirements": [
       {
@@ -20,6 +17,18 @@
         "paths": ["dist/pis.cjs"]
       },
       {
+        "id": "desktop-bundle-built",
+        "type": "command",
+        "description": "Electron desktop executable is a regular file above the minimum size",
+        "argv": [
+          "node",
+          "--input-type=module",
+          "-e",
+          "import { statSync } from 'node:fs'; const artifact = statSync('dist/pis-desktop.exe'); if (!artifact.isFile() || artifact.size < 50 * 1024 * 1024) process.exitCode = 1;"
+        ],
+        "timeoutMs": 10000
+      },
+      {
         "id": "no-secrets",
         "type": "secret-scan",
         "description": "no API keys or tokens in changed or untracked files",
@@ -33,11 +42,9 @@
           "src/",
           "bin/",
           "test/",
-          "memory/",
+          "desktop/",
           "docs/",
           "scripts/",
-          "CHANGELOG.md",
-          "CURRENT_CONTEXT.md",
           "AGENTS.md",
           "package.json",
           "package-lock.json",

@@ -222,19 +222,19 @@ test('import-ccs --codex:CCS 同名多记录稳定选择 is_current 项', async 
   db.exec('CREATE TABLE providers (id TEXT, app_type TEXT, name TEXT, settings_config TEXT, is_current BOOLEAN DEFAULT 0, sort_index INTEGER)');
   const config = (model, key) => JSON.stringify({
     auth: { OPENAI_API_KEY: key },
-    config: `model = "${model}"\n[model_providers.custom]\nwire_api = "responses"\nbase_url = "https://xixiapi.cc"\n`,
+    config: `model = "${model}"\n[model_providers.custom]\nwire_api = "responses"\nbase_url = "https://relay.example"\n`,
   });
   const insert = db.prepare('INSERT INTO providers (id, app_type, name, settings_config, is_current, sort_index) VALUES (?,?,?,?,?,?)');
-  insert.run('current', 'codex', 'xixiapi.cc', config('gpt-current', 'test-current-key'), 1, 0);
-  insert.run('stale', 'codex', 'xixiapi.cc', config('gpt-stale', 'test-stale-key'), 0, 99);
+  insert.run('current', 'codex', 'relay.example', config('model-current', 'test-current-key'), 1, 0);
+  insert.run('stale', 'codex', 'relay.example', config('model-stale', 'test-stale-key'), 0, 99);
   db.close();
 
   const result = run(['import-ccs', '--codex', '--db', dbPath], env);
   assert.equal(result.code, 0, result.out);
   assert.ok(!result.out.includes('test-current-key'));
   const store = JSON.parse(readFileSync(join(env.PIS_HOME, 'pis.json'), 'utf8'));
-  assert.deepEqual(store.profiles.xixiapicc.models, ['gpt-current']);
-  assert.equal(store.profiles.xixiapicc.apiKey, 'test-current-key');
+  assert.deepEqual(store.profiles.relayexample.models, ['model-current']);
+  assert.equal(store.profiles.relayexample.apiKey, 'test-current-key');
 });
 
 test('import-ccs 遇到坏库/锁库给出可操作提示', async () => {

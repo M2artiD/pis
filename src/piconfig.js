@@ -8,6 +8,19 @@ const ANTHROPIC_CONTEXT_WINDOW = 200000;
 const MODEL_METADATA_FIELDS = new Set(['reasoning', 'input', 'contextWindow', 'maxTokens']);
 const MODEL_INPUT_TYPES = new Set(['text', 'image']);
 
+/**
+ * @typedef {import('./contracts.d.ts').ProviderProfile} ProviderProfile
+ * @typedef {import('./contracts.d.ts').ModelMetadata} ModelMetadata
+ * @typedef {import('./contracts.d.ts').ModelEntry} ModelEntry
+ * @typedef {import('./contracts.d.ts').ProviderEntry} ProviderEntry
+ * @typedef {import('./contracts.d.ts').ProfileStore} ProfileStore
+ */
+
+/**
+ * @param {ProviderProfile} profile
+ * @param {string} id
+ * @returns {ModelMetadata}
+ */
 function readModelMetadata(profile, id) {
   const allMetadata = profile.modelMetadata;
   if (allMetadata === undefined) return {};
@@ -31,7 +44,7 @@ function readModelMetadata(profile, id) {
         || metadata.input.some((type) => !MODEL_INPUT_TYPES.has(type)))) {
     throw new Error(`模型 "${id}" 的 input 只能包含 text/image`);
   }
-  for (const field of ['contextWindow', 'maxTokens']) {
+  for (const field of /** @type {const} */ (['contextWindow', 'maxTokens'])) {
     if (metadata[field] !== undefined
         && (!Number.isFinite(metadata[field]) || metadata[field] <= 0)) {
       throw new Error(`模型 "${id}" 的 ${field} 必须是正数`);
@@ -45,6 +58,11 @@ function readModelMetadata(profile, id) {
   };
 }
 
+/**
+ * @param {ProviderProfile} profile
+ * @param {string} id
+ * @returns {ModelEntry}
+ */
 function buildModelEntry(profile, id) {
   const metadata = readModelMetadata(profile, id);
   return {
@@ -56,6 +74,10 @@ function buildModelEntry(profile, id) {
   };
 }
 
+/**
+ * @param {ProviderProfile} profile
+ * @returns {ProviderEntry}
+ */
 export function buildProviderEntry(profile) {
   return {
     baseUrl: normalizeBaseUrl(profile.baseUrl), // 兜底规范化,覆盖修复前存量数据
@@ -65,6 +87,13 @@ export function buildProviderEntry(profile) {
   };
 }
 
+/**
+ * @typedef {{ providers?: Record<string, unknown>; [key: string]: unknown }} ModelsJson
+ * @param {ModelsJson | null | undefined} modelsJson
+ * @param {string[]} managedProviders
+ * @param {ProviderProfile[]} profiles
+ * @returns {ModelsJson}
+ */
 export function applyProviders(modelsJson, managedProviders, profiles) {
   if (!Array.isArray(profiles) || profiles.length === 0) throw new Error('至少需要一个 profile');
   const next = { ...(modelsJson ?? {}), providers: { ...(modelsJson?.providers ?? {}) } };
@@ -83,16 +112,32 @@ export function applyProviders(modelsJson, managedProviders, profiles) {
   return next;
 }
 
+/**
+ * @param {ModelsJson | null | undefined} modelsJson
+ * @param {string[]} managedProviders
+ * @param {ProviderProfile} profile
+ * @returns {ModelsJson}
+ */
 export function applyProvider(modelsJson, managedProviders, profile) {
   return applyProviders(modelsJson, managedProviders, [profile]);
 }
 
+/**
+ * @param {ModelsJson | null | undefined} modelsJson
+ * @param {string[]} managedProviders
+ * @returns {ModelsJson}
+ */
 export function removeManaged(modelsJson, managedProviders) {
   const next = { ...(modelsJson ?? {}), providers: { ...(modelsJson?.providers ?? {}) } };
   for (const key of managedProviders) delete next.providers[key];
   return next;
 }
 
+/**
+ * @param {ProfileStore} store
+ * @param {ProviderProfile[]} profiles
+ * @param {{ defaultName?: string | undefined; setDefault?: boolean; env?: NodeJS.ProcessEnv }} [options]
+ */
 export function activateProfiles(store, profiles, { defaultName = profiles?.[0]?.name, setDefault = true, env = process.env } = {}) {
   return withPisLock(env, () => {
     if (!Array.isArray(profiles) || profiles.length === 0) throw new Error('至少需要一个 profile');
@@ -104,13 +149,13 @@ export function activateProfiles(store, profiles, { defaultName = profiles?.[0]?
       managedProviders: [...store.managedProviders],
       active: store.active,
     });
-    writeJsonAtomic(modelsPath, applyProviders(readJson(modelsPath, {}), store.managedProviders, profiles));
+    writeJsonAtomic(modelsPath, applyProviders(/** @type {ModelsJson | null | undefined} */ (readJson(modelsPath, {})), store.managedProviders, profiles));
     store.managedProviders = profiles.map((profile) => profile.name);
     store.active = defaultProfile.name;
     if (setDefault) {
       const settingsPath = piSettingsPath(env);
       backupFile(settingsPath, backups);
-      const settings = readJson(settingsPath, {});
+      const settings = /** @type {{ defaultProvider?: string; defaultModel?: string }} */ (readJson(settingsPath, {}));
       settings.defaultProvider = defaultProfile.name;
       settings.defaultModel = defaultProfile.defaultModel;
       writeJsonAtomic(settingsPath, settings);
@@ -118,10 +163,19 @@ export function activateProfiles(store, profiles, { defaultName = profiles?.[0]?
   }, { operation: 'piconfig.activate' });
 }
 
+/**
+ * @param {ProfileStore} store
+ * @param {ProviderProfile} profile
+ * @param {{ defaultName?: string | undefined; setDefault?: boolean; env?: NodeJS.ProcessEnv }} [options]
+ */
 export function activateProfile(store, profile, options = {}) {
   return activateProfiles(store, [profile], { ...options, defaultName: profile.name });
 }
 
+/**
+ * @param {ProfileStore} store
+ * @param {{ env?: NodeJS.ProcessEnv }} [options]
+ */
 export function deactivateAll(store, { env = process.env } = {}) {
   return withPisLock(env, () => {
     const modelsPath = piModelsPath(env);
@@ -130,10 +184,10 @@ export function deactivateAll(store, { env = process.env } = {}) {
       managedProviders: [...store.managedProviders],
       active: store.active,
     });
-    writeJsonAtomic(modelsPath, removeManaged(readJson(modelsPath, {}), store.managedProviders));
+    writeJsonAtomic(modelsPath, removeManaged(/** @type {ModelsJson | null | undefined} */ (readJson(modelsPath, {})), store.managedProviders));
     const settingsPath = piSettingsPath(env);
-    const settings = readJson(settingsPath, {});
-    if (store.managedProviders.includes(settings.defaultProvider)) {
+    const settings = /** @type {{ defaultProvider?: string; defaultModel?: string }} */ (readJson(settingsPath, {}));
+    if (settings.defaultProvider !== undefined && store.managedProviders.includes(settings.defaultProvider)) {
       backupFile(settingsPath, backups);
       delete settings.defaultProvider;
       delete settings.defaultModel;

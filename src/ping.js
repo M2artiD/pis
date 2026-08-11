@@ -1,5 +1,13 @@
 // 连通性探测:HEAD 请求;任何 HTTP 状态码都视为"网络可达"(反代常对 / 返回 404/405)
 const MAX_PING_URL_BYTES = 2048;
+
+/**
+ * @typedef {{ ok: true; status: number; ms: number }} PingOk
+ * @typedef {{ ok: false; error: string; ms: number }} PingFail
+ * @param {string} url
+ * @param {number} [timeoutMs]
+ * @returns {Promise<PingOk | PingFail>}
+ */
 export async function pingUrl(url, timeoutMs = 5000) {
   const start = Date.now();
   try {
@@ -12,6 +20,7 @@ export async function pingUrl(url, timeoutMs = 5000) {
     const res = await fetch(parsed, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) });
     return { ok: true, status: res.status, ms: Date.now() - start };
   } catch (e) {
-    return { ok: false, error: e?.cause?.code ?? e?.name ?? String(e), ms: Date.now() - start };
+    const err = /** @type {{ cause?: { code?: string }; name?: string } | undefined} */ (e);
+    return { ok: false, error: err?.cause?.code ?? err?.name ?? String(e), ms: Date.now() - start };
   }
 }

@@ -22,7 +22,7 @@
 │        │ no nodeIntegration, sandbox                       │ 进程内托管          │
 │        │ CSP: default-src 'none'                           ▼                   │
 │  ┌──────┴────────────────────────────────────────────────────────────────────┐ │
-│  │ Headless service facade (src/service/index.js)                            │ │
+│  │ Headless service facade (src/service/index.ts)                            │ │
 │  │  · 无 Electron 依赖,可被 `pis service` CLI 以独立进程启动(daemon 模式)      │ │
 │  │  · 单一事实源接线:store / piconfig / pi-workflow 客户端                     │ │
 │  └──────┬───────────────────────────┬───────────────────────────┬────────────┘ │
@@ -80,7 +80,10 @@ package.json、workflow manifest、memory、CHANGELOG、控制 skill:**只由主
 
 - 传输:renderer→main 用 `ipcRenderer.invoke`(request/response);service 内部分层调用同构函数。
 - 消息:全部走 `{requestId, channel, payload}`;payload 永远不含明文 key(service 层脱敏后再上界)。
-- 通道分三组(示例,最终以 `src/ipc/channels.js` 为准):
+
+- Renderer-facing `runs.start` and `runs.resume` accept only project/run identity; executable and argv overrides are service-internal test hooks, never IPC payload fields. The preload bridge checks a fixed channel set, and the main process accepts only the expected local renderer URL.
+- JSONL input is parsed with a byte-bounded framer (4 MiB) and bounded in-flight queue; per-run mutations use a lock-protected read-modify-write transaction so GUI and daemon stale snapshots cannot overwrite each other.
+- 通道分三组(示例,最终以 `src/ipc/channels.ts` 为准):
 
 ```
 providers.*   list / import / activate / deactivate / stack.set / stack.get / probe
@@ -123,6 +126,8 @@ resume: 复用 pi-workflow resume prompt + claim 存活检查(阶段 8 语义,�
 - 心跳文件(可选增强): 若 A09 会话扩展可在项目 `.pi/` 内锚定写 `<runId>.heartbeat`,则用作辅助；**不得作为唯一信号**。
 - Pi 子进程 stdout 是 TUI 渲染面,且 `manifest.ts` 的 ExtensionAPI 无 stdout 行协议原语 → **JSONL 行协议不承诺为 v1 信号**,只在验证可用时作为辅助。
 - 恢复路径以"磁盘 facts(state.json/completion/run 记录)"为准,不受信号断缺影响。
+- 每个观察文件的 `runId` 必须与 harness run 记录精确相等；缺失或不匹配的旧 `state/completion` 文件只作为 stale artifact 忽略，不得影响新 run 的徽章或 verdict。
+- lease heartbeat 只有持有该 lease 的 owner 才能续期；只读 GUI/daemon poll 不得替其他 owner 延长 lease，保证 service 崩溃后可接管。
 
 ### 5.3 Verdict / evidence
 
@@ -140,6 +145,8 @@ Pi 退出码非预期 / 存活探针超时(阈值如 30s)
   → GUI 恢复按钮 → harness.runs.resume:验证 claim 存活/runId → 再 spawn
 service 重启:runs 目录扫描 → 每 run 按磁盘状态重 attach;无孤儿 claim
 ```
+
+损坏或身份不匹配的 run JSON 在读取/列表时被忽略；任何写操作遇到已存在但无效的记录都会 fail closed 并保留原始文件，不能用调用方旧快照覆盖审计数据。
 
 ### 5.5 Approval 门机制(FR-3.4 定稿)
 

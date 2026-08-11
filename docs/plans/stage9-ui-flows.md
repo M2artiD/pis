@@ -81,7 +81,7 @@
 
 - 检查项复刻 `pis doctor`:Node 版本 / Pi 定位 / `PIS_HOME` 可写 / models.json 可读 / 各 provider ping / workflow manifest schema。
 - 日志面板:滚动输出 sanitized 日志;导出按钮生成含时间戳的 txt,导出仍过 `maskSecret`(NFR-1.2)。
-- provider 故障分类展示:402(Payment Required,提示检查账户余额,DeepSeek 402 已知场景)、429(Rate Limit,显示"等待后重试"按钮)、5xx(服务端错误)、断流(最后活跃信号时间标红,可重连)(FR-5.3/5.4)。
+- provider 故障分类展示:402(Payment Required,提示检查账户余额)、429(Rate Limit,显示"等待后重试"按钮)、5xx(服务端错误)、断流(最后活跃信号时间标红,可重连)(FR-5.3/5.4)。
 
 ## 3. 关键流程(逐步)
 

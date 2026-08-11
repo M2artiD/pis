@@ -5,3 +5,11 @@ dist/
 *.tmp-*
 *.log
 nul
+
+# Local/private operational state
+memory/
+CURRENT_CONTEXT.md
+CHANGELOG.md
+.pi/model-metadata/
+docs/branch-boundary.md
+docs/plans/stage10-public-harness.md

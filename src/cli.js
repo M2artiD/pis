@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,9 @@ import { piAgentDir, piModelsPath, piSettingsPath, pisBackupDir } from './paths.
 import { mapClaudeRow, mapCodexRow, preferCurrentProviderRows, readCcSwitchProviders } from './ccswitch.js';
 import { pingUrl } from './ping.js';
 import { renderEnv, mergeEnv } from './envfile.js';
+import { buildSafeEnv } from './harness/pi-client/index.js';
 import { withPisLockAsync } from './lock.js';
+import { inspectHome } from './homeguard.js';
 
 const HELP = `pis — pi provider manager(面向 ccs 用户)
 
@@ -23,6 +25,8 @@ const HELP = `pis — pi provider manager(面向 ccs 用户)
       也支持 flags:--url --key [--api anthropic|openai|openai-responses]
                     [--models a,b] [--default-model m]
                     [--model-metadata <json|@file>] [--force]
+      安全传 key:--key-stdin(管道第一行)或 --key-file <path>
+                    (命令行参数传 key 会留在 shell 历史,已不建议)
   pis ls | list                 列出配置:当前配置 + 可用配置(✓ 激活 / • 未激活)
   pis use|switch|sw <name> [--no-default]  切换配置:写入 pi 的 models.json(+默认模型)
   pis stack <names...> [--default name]     同时挂载多个配置并选择默认项
@@ -32,7 +36,8 @@ const HELP = `pis — pi provider manager(面向 ccs 用户)
   pis show <name>               查看配置详情(key 脱敏)
   pis rm|delete|del <name>      删除配置(激活中的禁止删除,先切换)
   pis rename|mv <old> <new>     重命名(激活中的禁止,先切换)
-  pis modify <name> <key> <url> 修改非激活配置的 key/url
+  pis modify <name> [key] [url] 修改非激活配置的 key/url(位置参数兼容旧写法)
+                    --url <url> --key-stdin|--key-file <path> 安全传参
   pis import-ccs [--codex] [--db path] [--dry-run]
                                 从 cc-switch 导入供应商:默认 claude 类(Anthropic 格式),
                                 --codex 导入 codex 类(OpenAI 格式,自动识别 responses/chat)
@@ -86,6 +91,44 @@ export function fmtProfile(p, active) {
   return `${mark} ${name} ${apiLabel(p).padEnd(9)} ${p.baseUrl}  key=${maskSecret(p.apiKey)}  models=[${p.models.join(', ')}]`;
 }
 
+function resolveApiKey({ argvKey, keyStdin, keyFile, command }) {
+  if (keyStdin && keyFile) throw new Error('--key-stdin 与 --key-file 不能同时使用');
+  if (argvKey !== undefined && argvKey !== null && String(argvKey).length > 0) {
+    console.error(chalk.yellow(`⚠ 警告:${command}:apiKey 经命令行参数传入,会留在 shell 历史/进程参数;建议改用 --key-stdin 或 --key-file`));
+    return argvKey;
+  }
+  if (keyStdin) return readKeyLineFromStdin();
+  if (keyFile) {
+    const st = statSync(keyFile, { throwIfNoEntry: false });
+    if (!st) throw new Error(`--key-file 不存在:${keyFile}`);
+    if (!st.isFile()) throw new Error('--key-file 必须是普通文件');
+    if (st.size > 8192) throw new Error('--key-file 内容超过 8KiB');
+    const key = readFileSync(keyFile, 'utf8').trim();
+    if (!key) throw new Error('--key-file 内容为空');
+    return key;
+  }
+  return undefined;
+}
+
+const MAX_KEY_STDIN_BYTES = 64 * 1024;
+
+function readKeyLineFromStdin() {
+  let buf = Buffer.alloc(0);
+  let truncated = false;
+  const chunk = Buffer.alloc(4096);
+  for (;;) {
+    const n = readSync(0, chunk, 0, chunk.length, null);
+    if (n <= 0) break;
+    buf = Buffer.concat([buf, chunk.subarray(0, n)]);
+    if (buf.includes(0x0a) || buf.includes(0x0d)) break;
+    if (buf.length >= MAX_KEY_STDIN_BYTES) { truncated = true; break; }
+  }
+  const line = buf.toString('utf8').split(/\r?\n/, 1)[0] ?? '';
+  const key = line.trim();
+  if (truncated || !key) throw new Error('stdin 首行未读到合法 apiKey(限 ' + MAX_KEY_STDIN_BYTES + ' 字节)');
+  return key;
+}
+
 export function cmdAdd(name, opts, env, posKey, posUrl) {
   const store = loadStore(env);
   const api = opts.api ?? 'anthropic';
@@ -93,7 +136,8 @@ export function cmdAdd(name, opts, env, posKey, posUrl) {
     throw new Error('OpenAI profile 必须通过 --models 指定至少一个实际模型 id');
   }
   const profile = addProfile(store, {
-    name, baseUrl: opts.url ?? posUrl, apiKey: opts.key ?? posKey, api,
+    name, baseUrl: opts.url ?? posUrl,
+    apiKey: resolveApiKey({ argvKey: posKey ?? opts.key, keyStdin: opts.keyStdin, keyFile: opts.keyFile, command: 'pis add' }), api,
     models: (opts.models ?? DEFAULT_ANTHROPIC_MODELS).split(',').map((s) => s.trim()),
     defaultModel: opts.defaultModel,
     modelMetadata: parseModelMetadataArg(opts.modelMetadata),
@@ -397,11 +441,12 @@ export function cmdRestore(env) {
 
 export async function cmdDoctor(opts, env) {
   let bad = 0;
+  const safeEnv = buildSafeEnv({ base: env });
   const check = (label, pass, hint) => {
     console.log(`${pass ? chalk.green('√') : chalk.red('✗')} ${label}${pass || !hint ? '' : ' — ' + hint}`);
     if (!pass) bad++;
   };
-  const pi = spawnSync('pi', ['--version'], { encoding: 'utf8', shell: WIN });
+  const pi = spawnSync('pi', ['--version'], { encoding: 'utf8', shell: WIN, env: safeEnv });
   check(`pi 可执行${pi.status === 0 ? '(v' + pi.stdout.trim() + ')' : ''}`, pi.status === 0, '安装:npm i -g --ignore-scripts @earendil-works/pi-coding-agent');
   const agentDir = piAgentDir(env);
   check(`agent 目录 ${agentDir}`, existsSync(agentDir), '先运行一次 pi');
@@ -419,9 +464,14 @@ export async function cmdDoctor(opts, env) {
     const known = Boolean(models?.providers?.[settings.defaultProvider]);
     check(`settings.defaultProvider="${settings.defaultProvider}" 在 models.json 中存在`, known, '内置 provider 可忽略本项');
   }
+  for (const f of inspectHome(env)) {
+    const icon = f.status === 'ok' ? chalk.green('√') : f.status === 'note' ? chalk.yellow('⚠') : chalk.red('✗');
+    console.log(`${icon} 权限 ${f.scope}(${f.kind})${f.status === 'ok' ? '' : ` — ${f.detail}`}`);
+    if (f.status !== 'ok' && f.status !== 'note') bad++;
+  }
   for (const tool of ['fd', 'rg']) {
     const local = join(homedir(), '.pi', 'agent', 'bin', tool + (WIN ? '.exe' : ''));
-    const onPath = spawnSync(tool, ['--version'], { encoding: 'utf8', shell: WIN }).status === 0;
+    const onPath = spawnSync(tool, ['--version'], { encoding: 'utf8', shell: WIN, env: safeEnv }).status === 0;
     check(`${tool} 可用`, existsSync(local) || onPath, 'pi 启动时会尝试下载;或手动放入 ~/.pi/agent/bin');
   }
   if (opts.net && store.active) {
@@ -453,6 +503,18 @@ export async function run(argv, env = process.env) {
   }
   if (first === 'help' || first === '-h' || first === '--help') { console.log(HELP); return 0; }
   if (first === 'version' || first === '-v' || first === '--version') { console.log(pkgVersion()); return 0; }
+  // A10 service daemon:stdin 每行一个 JSON-RPC 帧,常驻直到 stdin EOF(命令面不同,提前分流)
+  if (first === 'service') {
+    const { createService } = await import('./service/index.ts');
+    const { serveStdio } = await import('./ipc/stdio.js');
+    const service = createService({ env });
+    const srv = serveStdio(service, { input: process.stdin, output: process.stdout });
+    process.stdout.write(JSON.stringify({ id: null, channel: 'system.greeting', ok: true, result: { greeting: `pis service ${pkgVersion()}` } }) + '\n');
+    return new Promise((resolve) => {
+      process.stdin.on('end', () => { srv.close(); service.close(); resolve(0); });
+      process.stdin.on('error', () => { srv.close(); service.close(); resolve(0); });
+    });
+  }
 
   let code = 0;
   const guard = (fn, { mutating = false, operation = 'mutation' } = {}) => async (...args) => {
@@ -468,6 +530,8 @@ export async function run(argv, env = process.env) {
 
   program.command('add <name> [apiKey] [baseUrl]')
     .option('--url <baseUrl>').option('--key <apiKey>')
+    .option('--key-stdin', '从 stdin 第一行读取 apiKey(不落入命令行参数)')
+    .option('--key-file <path>', '从普通文件读取 apiKey')
     .option('--api <type>', 'anthropic|openai', 'anthropic')
     .option('--models <ids>').option('--default-model <id>')
     .option('--model-metadata <jsonOrFile>')
@@ -494,7 +558,16 @@ export async function run(argv, env = process.env) {
   program.command('show <name>').action(guard((name) => cmdShow(name, env)));
   program.command('rm <name>').aliases(['delete', 'del', 'remove']).action(guard((name) => cmdRm(name, env), { mutating: true, operation: 'cli.remove' }));
   program.command('rename <old> <new>').alias('mv').action(guard((o, n) => cmdRename(o, n, env), { mutating: true, operation: 'cli.rename' }));
-  program.command('modify <name> <apiKey> <baseUrl>').action(guard((n, k, u) => cmdModify(n, k, u, env), { mutating: true, operation: 'cli.modify' }));
+  program.command('modify <name> [apiKey] [baseUrl]')
+    .option('--url <baseUrl>')
+    .option('--key-stdin', '从 stdin 第一行读取 apiKey(不落入命令行参数)')
+    .option('--key-file <path>', '从普通文件读取 apiKey')
+    .action(guard((name, posKey, posUrl, opts) => cmdModify(
+      name,
+      resolveApiKey({ argvKey: posKey, keyStdin: opts.keyStdin, keyFile: opts.keyFile, command: 'pis modify' }),
+      posUrl ?? opts.url,
+      env,
+    ), { mutating: true, operation: 'cli.modify' }));
 
   program.command('import-ccs')
     .option('--db <path>').option('--dry-run', undefined, false)

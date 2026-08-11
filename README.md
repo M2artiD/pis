@@ -102,7 +102,7 @@ npm install       # 会自动装好 husky 钩子(prepare)
 npm test          # node:test,92 个测试,含真实 pi 的端到端(无 pi 自动跳过)
 ```
 
-架构:纯函数核心(`store/piconfig/ccswitch/mask`,零依赖)+ 原子 IO(`jsonfile`)+ CLI 层(`cli`/`interactive`,commander + chalk + @inquirer/prompts)。历史实现基线见 `docs/plans/2026-07-26-pis-v1.md`;该计划已完成,当前行为以 README、CHANGELOG 和测试为准。
+架构:纯函数核心(`store/piconfig/ccswitch/mask`,零依赖)+ 原子 IO(`jsonfile`)+ CLI 层(`cli`/`interactive`,commander + chalk + @inquirer/prompts)。历史实现基线见 `docs/plans/2026-07-26-pis-v1.md`;该计划已完成,当前行为以 README 和自动化测试为准。
 
 提交规范:**Angular commit**(`feat(scope): …` / `fix:` / `build:` / `docs:` …),由 commitlint(`@commitlint/config-angular`)+ husky 的 commit-msg 钩子强制,不合规的提交会被直接拒绝。
 

@@ -1,8 +1,0 @@
-{
-  "deepseek-v4-pro": {
-    "input": ["text"]
-  },
-  "deepseek-v4-flash": {
-    "input": ["text"]
-  }
-}

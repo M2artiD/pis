@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "checkJs": false
+  },
+  "include": ["src/service/index.ts", "src/ipc/channels.ts", "src/harness/runs/run-record.ts", "src/harness/runs/index.ts"]
+}
